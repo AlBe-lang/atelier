@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>에이전트데스크</title>
+<link rel="stylesheet" href="style.css">
+<link id="font-link" rel="stylesheet" href="">
+</head>
+<body>
+<div class="app" id="app">
+
+  <aside class="side" id="side" aria-label="작업 목록">
+    <div class="brand">
+      <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
+      <span>에이전트데스크</span>
+      <button class="icon-btn side-close" id="side-close" aria-label="목록 닫기">✕</button>
+    </div>
+
+    <button class="btn primary wide" id="open-new">새 작업 창</button>
+
+    <section class="side-sec">
+      <h2>내 확인이 필요한 일</h2>
+      <ul class="todo-list" id="todo-list"></ul>
+    </section>
+
+    <section class="side-sec" id="pane-tree" aria-label="작업 창 목록"></section>
+
+    <div class="side-foot">
+      <details class="keys">
+        <summary>단축키</summary>
+        <dl>
+          <dt><kbd class="mod">⌘</kbd>+창 클릭</dt><dd>창 고르기. 손을 떼면 묶여요</dd>
+          <dt><kbd>Esc</kbd></dt><dd>고르기 취소</dd>
+        </dl>
+      </details>
+      <button class="btn ghost wide" id="open-rules">공통 지시</button>
+      <button class="btn ghost wide" id="open-settings">설정</button>
+      <p class="proto-note">시안입니다. 실제 에이전트와 연결되어 있지 않아요.</p>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <button class="icon-btn menu-btn" id="side-open" aria-label="목록 열기">☰</button>
+      <nav class="views" id="views" aria-label="보기"></nav>
+      <div class="top-right">
+        <div class="seg" id="layout-seg" role="group" aria-label="창 배치">
+          <button data-cols="1">1열</button>
+          <button data-cols="2">2열</button>
+          <button data-cols="3">3열</button>
+        </div>
+        <button class="btn ghost" id="toggle-preview" aria-pressed="false">미리보기</button>
+      </div>
+    </header>
+    <div class="view-bar" id="view-bar"></div>
+
+    <div class="work">
+      <div class="panes" id="panes"></div>
+      <aside class="preview" id="preview" aria-label="미리보기" hidden>
+        <div class="preview-head">
+          <strong id="preview-title">미리보기</strong>
+          <button class="icon-btn" id="preview-close" aria-label="미리보기 닫기">✕</button>
+        </div>
+        <iframe id="preview-frame" title="결과물 미리보기" sandbox=""></iframe>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- 고른 창 -->
+<div class="sel-bar" id="sel-bar" role="region" aria-label="고른 창" hidden>
+  <span id="sel-count"></span>
+  <button type="button" class="btn primary" id="sel-group">묶기</button>
+  <button type="button" class="btn ghost" id="sel-clear">취소 <kbd>Esc</kbd></button>
+</div>
+
+<!-- 새 작업 창 -->
+<dialog id="dlg-new" class="dlg">
+  <form method="dialog" id="new-form">
+    <h2>새 작업 창</h2>
+    <fieldset>
+      <legend>1. 어떤 에이전트에게 맡길까요?</legend>
+      <div class="pick-row" id="pick-agent"></div>
+      <button type="button" class="btn link" data-act="manage-agents">에이전트 추가·관리</button>
+    </fieldset>
+    <fieldset>
+      <legend>2. 어느 폴더에서 일할까요?</legend>
+      <label class="radio"><input type="radio" name="folder" value="new" checked> 새 폴더 만들기</label>
+      <div class="sub" data-for="new">
+        <input type="text" id="new-folder-name" value="새-프로젝트" aria-label="새 폴더 이름" required pattern=".*\S.*" title="폴더 이름을 적어 주세요.">
+        <p class="path">만들어질 곳: <code id="new-folder-path"></code></p>
+      </div>
+      <label class="radio"><input type="radio" name="folder" value="existing"> 기존 폴더 고르기</label>
+      <div class="sub" data-for="existing" hidden>
+        <ul class="folder-tree" id="folder-tree"></ul>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>3. 누구와 일할까요?</legend>
+      <label class="radio"><input type="radio" name="with" value="solo" checked> 혼자 작업 <small>다른 창과 상관없이 일해요</small></label>
+      <label class="radio"><input type="radio" name="with" value="group"> 묶음에 넣기 <small>묶음의 다른 에이전트와 일을 주고받아요</small></label>
+      <div class="sub" data-for-with="group" hidden>
+        <select id="join-group" aria-label="넣을 묶음"></select>
+      </div>
+    </fieldset>
+    <div class="dlg-foot">
+      <button class="btn ghost" value="cancel" formnovalidate>취소</button>
+      <button class="btn primary" value="ok" id="new-ok">작업 창 열기</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 설정 -->
+<dialog id="dlg-settings" class="dlg wide">
+  <form method="dialog">
+    <h2>설정</h2>
+    <p class="dlg-sub">바꾸면 바로 적용돼요. 이 설정은 에이전트에게 전달되지 않아서 토큰을 쓰지 않아요(설명 방식 제외).</p>
+    <div class="set-grid">
+      <section>
+        <h3>화면</h3>
+        <label>테마
+          <select data-set="theme">
+            <option value="system">컴퓨터 설정 따르기</option>
+            <option value="light">밝게</option>
+            <option value="dark">어둡게</option>
+          </select>
+        </label>
+        <label>글꼴
+          <select data-set="font">
+            <option value="pretendard">프리텐다드</option>
+            <option value="plex">IBM Plex Sans KR</option>
+            <option value="noto">본고딕(Noto Sans KR)</option>
+            <option value="gowun">고운돋움</option>
+            <option value="myeongjo">나눔명조</option>
+          </select>
+        </label>
+        <label>글자 크기 <output data-out="size"></output>
+          <input type="range" min="13" max="20" step="1" data-set="size">
+        </label>
+        <label>줄 간격 <output data-out="leading"></output>
+          <input type="range" min="1.4" max="2" step="0.1" data-set="leading">
+        </label>
+        <label>화면 밀도
+          <select data-set="density">
+            <option value="cozy">여유 있게</option>
+            <option value="compact">촘촘하게</option>
+          </select>
+        </label>
+        <label class="color-row">버튼·강조 색 <input type="color" data-set="cAccent"></label>
+      </section>
+      <section id="agents-sec">
+        <h3>에이전트</h3>
+        <p class="hint">이 컴퓨터에 설치된 에이전트를 찾아서 보여줘요. 목록에 없으면 실행 명령으로 추가하세요. 로그인은 구독을 그대로 쓰거나 API 키를 넣을 수 있어요. API 키는 컴퓨터의 키체인에만 저장해요(시안은 저장하지 않아요).</p>
+        <ul class="agent-list" id="agent-list"></ul>
+        <details class="add-agent">
+          <summary>에이전트 직접 추가</summary>
+          <div class="add-agent-body">
+            <label>이름 <input type="text" id="aa-name" placeholder="예: Qwen Code"></label>
+            <label>실행 명령 <input type="text" id="aa-cmd" placeholder="예: qwen"></label>
+            <label>연결 방식
+              <select id="aa-link">
+                <option value="ACP">ACP (지원하면 가장 보기 좋아요)</option>
+                <option value="터미널 화면">터미널 화면 (어떤 CLI든 가능)</option>
+              </select>
+            </label>
+            <button type="button" class="btn ghost" id="aa-add">추가</button>
+          </div>
+        </details>
+      </section>
+      <section>
+        <h3>설명 방식</h3>
+        <label>설명 수준
+          <select data-set="visual">
+            <option value="text">글만</option>
+            <option value="diagram">도표 자동</option>
+            <option value="motion">애니메이션까지</option>
+          </select>
+        </label>
+        <label>그림을 쓰는 때
+          <select data-set="when">
+            <option value="auto">필요할 때 알아서</option>
+            <option value="ask">"그림으로 보여줘"라고 할 때만</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" data-set="reduceMotion"> 움직임 줄이기</label>
+        <p class="hint" id="token-hint"></p>
+      </section>
+      <section class="notify-sec">
+        <h3>알림</h3>
+        <div class="notify-grid">
+          <div class="notify-local">
+            <p class="sub-h">이 컴퓨터에서</p>
+            <label class="check"><input type="checkbox" data-set="notifyDone"> 일을 끝냈을 때</label>
+            <label class="check"><input type="checkbox" data-set="notifyWait"> 내 확인이 필요할 때</label>
+            <label class="check"><input type="checkbox" data-set="notifySound"> 소리도 내기</label>
+            <label>언제 알릴까요?
+              <select data-set="notifyWhen">
+                <option value="away">그 창을 보고 있지 않을 때만</option>
+                <option value="always">항상</option>
+              </select>
+            </label>
+            <button type="button" class="btn ghost" id="ask-notify">화면 밖 알림 허용하기</button>
+            <p class="hint" id="notify-perm"></p>
+          </div>
+          <div class="notify-remote">
+            <p class="sub-h">메신저로도 받기</p>
+            <ul class="channel-list" id="channel-list"></ul>
+            <label>메신저로 보낼 내용
+              <select data-set="notifyContent">
+                <option value="fact">끝났다는 사실만 (대화 내용은 안 보내요)</option>
+                <option value="summary">짧은 요약 포함 (대화 일부가 메신저로 나가요)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h3>공유</h3>
+        <p class="hint">설정을 파일 하나(theme.json)로 저장해서 다른 사람과 나눌 수 있어요.</p>
+        <button type="button" class="btn ghost wide" id="export-theme">설정 파일로 저장</button>
+        <label class="btn ghost wide file-btn">설정 파일 불러오기<input type="file" accept=".json,application/json" id="import-theme"></label>
+        <button type="button" class="btn ghost wide" id="reset-theme">처음 설정으로</button>
+      </section>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn primary" value="close">닫기</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 공통 지시 -->
+<dialog id="dlg-rules" class="dlg">
+  <form method="dialog" id="rules-form">
+    <h2>공통 지시</h2>
+    <p class="dlg-sub">여기 쓴 내용을 모든 에이전트가 따라요. 에이전트마다 지시 파일 이름이 달라서, 아래 파일에 한꺼번에 넣어 드려요.</p>
+    <textarea id="rules-text" rows="8" aria-label="공통 지시 내용"></textarea>
+    <div class="rule-files" id="rule-files"></div>
+    <div class="dlg-foot">
+      <button class="btn ghost" value="cancel">취소</button>
+      <button class="btn primary" value="ok">모든 에이전트에 적용</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="mock.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
