@@ -58,6 +58,7 @@ interface Session {
   restartAfter?: boolean;               // 일이 끝나면 다시 실행 (역할이 바뀌었는데 일하는 중이었음)
   queue: { text: string; hidden?: boolean }[];   // 같은 폴더를 다른 창이 쓰는 중이라 줄 선 말
   seen: Record<string, number>;         // 묶음의 다른 창 기록을 어디까지 알려 줬는지
+  viaPhone: Set<string>;                // 휴대폰에서 답한 권한 질문 (기록에 "휴대폰에서"로 남김)
   lastRole?: string;                    // 마지막으로 알려 준 역할 (바뀔 때만 다시 알림)
 }
 
@@ -81,6 +82,10 @@ export function compactLog(log: AgentEvent[]): AgentEvent[] {
 export class Sessions {
   private map = new Map<string, Session>();
   private sockets = new Set<WebSocket>();
+  /** 휴대폰에서 붙은 화면 (DESIGN 15.4: 보기 · 권한 · 부탁만) */
+  private remotes = new WeakMap<WebSocket, { id: string; did: (action: string) => void }>();
+  /** 확인이 필요해졌을 때 (휴대폰 알림). 개수와 이름만 넘긴다 */
+  onWaiting?: (count: number, name: string) => void;
   private homeDir: string;
   private pathEnv: string;
   private store: Store | null;
@@ -104,7 +109,7 @@ export class Sessions {
       const o = r.opts ?? {};
       this.map.set(r.paneId, {
         paneId: r.paneId, agent: r.agent, folder: String(r.folder ?? r.cwd), title: cleanTitle(r.title), cwd: r.cwd, realHome: String(r.realHome ?? this.homeDir),
-        adapter: null, log, sessionId: typeof r.sessionId === "string" && UUID.test(r.sessionId) ? r.sessionId : undefined, asked: new Map(), queue: [], seen: {},
+        adapter: null, log, sessionId: typeof r.sessionId === "string" && UUID.test(r.sessionId) ? r.sessionId : undefined, asked: new Map(), queue: [], seen: {}, viaPhone: new Set(),
         opts: { perm: PERMS.has(o.perm) ? o.perm : "ask", rules: String(o.rules ?? ""), visual: String(o.visual ?? "diagram"), model: typeof o.model === "string" ? o.model : undefined, auth: o.auth === "api" ? "api" : "sub" },
       });
     }
@@ -282,8 +287,9 @@ export class Sessions {
     await this.deliver(maker, fixRequest(reviewers.map((r) => this.nameOf(r)), fixes), { skipDigest: true });
   }
 
-  attach(ws: WebSocket) {
+  attach(ws: WebSocket, remote?: { id: string; did: (action: string) => void }) {
     this.sockets.add(ws);
+    if (remote) this.remotes.set(ws, remote);
     ws.on("close", () => this.sockets.delete(ws));
     ws.on("message", (raw) => {
       let m: ClientMsg;
@@ -296,6 +302,8 @@ export class Sessions {
   private broadcast(obj: unknown) { const s = JSON.stringify(obj); for (const ws of this.sockets) if (ws.readyState === ws.OPEN) ws.send(s); }
 
   private async handle(ws: WebSocket, m: ClientMsg) {
+    const remote = this.remotes.get(ws);
+    if (remote && m.t !== "attach" && m.t !== "send" && m.t !== "permission") return this.reply(ws, { t: "error", paneId: (m as any).paneId, message: t("휴대폰에서는 할 수 없어요. 컴퓨터에서 해 주세요.") });
     if (m.t === "attach") {
       this.reply(ws, { t: "snapshot", sessions: [...this.map.values()].map((s) => ({ paneId: s.paneId, agent: s.agent, folder: s.folder, title: s.title, sessionId: s.sessionId, running: !!s.adapter?.running, log: s.log })) });
       return this.reply(ws, this.groupState());
@@ -346,7 +354,7 @@ export class Sessions {
         const cwd = await insideHome(expand(String(m.folder ?? ""), this.homeDir), this.homeDir);   // 홈 밖 폴더는 거절
         const realHome = await realpath(this.homeDir);
         const sess: Session = {
-          paneId: m.paneId, agent: String(m.agent), folder: display(cwd, realHome), title: cleanTitle(m.title), adapter: null, log: [], cwd, realHome, asked: new Map(), queue: [], seen: {},
+          paneId: m.paneId, agent: String(m.agent), folder: display(cwd, realHome), title: cleanTitle(m.title), adapter: null, log: [], cwd, realHome, asked: new Map(), queue: [], seen: {}, viaPhone: new Set(),
           opts: {
             perm: PERMS.has(m.perm ?? "") ? m.perm! : "ask", rules: String(m.rules ?? ""), visual: String(m.visual ?? "diagram"),
             model: typeof m.model === "string" && /^[A-Za-z0-9._-]{1,60}$/.test(m.model) ? m.model : undefined,
@@ -363,7 +371,8 @@ export class Sessions {
         if (!s) return this.reply(ws, { t: "error", paneId: m.paneId, message: t("이 창은 아직 열리지 않았어요.") });
         if (typeof m.text !== "string" || !m.text.trim()) return;
         const text = m.text.slice(0, 20000);
-        this.record(s, { type: "you", text });
+        this.record(s, remote ? { type: "you", text, via: "phone" } : { type: "you", text });
+        if (remote) remote.did(t("부탁: {text}", { text: text.slice(0, 60) }));
         // 쉬는 중이거나 프로세스가 끝났으면 지난 대화에 이어서 다시 실행한다 (deliver 안에서)
         return this.deliver(s, text);
       }
@@ -371,6 +380,12 @@ export class Sessions {
         if (!s || typeof m.id !== "string") return;
         const c = s.asked.get(m.id);
         if (!c || !s.adapter?.running) return;   // 이미 답했거나, 서버가 다시 켜져 취소된 질문
+        if (remote) {   // 휴대폰: "항상 허용" 없음, 위험한 일은 한 번 더 확인한 것만
+          if (m.allow && c.level === "danger" && (m as any).sure !== true) return this.reply(ws, { t: "error", paneId: m.paneId, message: t("되돌리기 어려운 일이에요. 한 번 더 확인해 주세요.") });
+          m.always = false;
+          s.viaPhone.add(m.id);
+          remote.did(t(m.allow ? "허용: {title}" : "거부: {title}", { title: c.title }));
+        }
         s.asked.delete(m.id);
         // "항상 허용": 위험하지 않고 열쇠가 있는 것만 기억한다 (위험한 일은 화면이 보내도 무시)
         if (m.allow && m.always && c.ruleKey && c.level !== "danger") await this.remember(s, c);
@@ -434,6 +449,7 @@ export class Sessions {
       // "확인 기다림"은 세션이 정한다: 자동 허용할 일인데 어댑터가 먼저 기다림을 보내는 일을 막는다
       if (e.type === "status" && e.status === "waiting") return;
       if (e.type === "status" && e.status === "done" && sess.asked.size) return this.record(sess, { type: "status", status: "waiting" });
+      if (e.type === "permission-done" && sess.viaPhone.delete(e.id)) return this.record(sess, { ...e, via: "phone" });
       this.record(sess, e);
     });
     adapter.start({
@@ -504,6 +520,7 @@ export class Sessions {
     if (status === "done" && set.notifyDone === false) return;
     if (status === "waiting" && set.notifyWait === false) return;
     const name = KNOWN_AGENTS.find((k) => k.id === s.agent)?.name ?? (await this.store.load()).customAgents.find((c) => c.id === s.agent)?.name ?? s.agent;
+    if (status === "waiting") this.onWaiting?.([...this.map.values()].filter((x) => x.status === "waiting").length || 1, s.title || name);
     await this.notifier.broadcast(messageFor(status as "done" | "waiting" | "error", name, s.folder)).catch(() => 0);
   }
 

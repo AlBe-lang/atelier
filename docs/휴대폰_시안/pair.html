@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>[휴대폰 시안] 짝짓기</title>
+<link rel="stylesheet" href="app/style.css">
+<style>
+html,body{height:100%;margin:0}
+body{font-family:var(--font);color:var(--text);background:var(--ground);background-image:var(--sky);display:grid;place-items:center;padding:24px 16px;box-sizing:border-box}
+.card{width:100%;max-width:360px;border-radius:24px;padding:28px 22px;background:var(--surface);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:var(--glass-edge),var(--glass-shadow);display:grid;gap:14px;text-align:center}
+.card img{width:56px;height:56px;justify-self:center}
+h1{font-size:20px;margin:0}
+p{margin:0;line-height:1.6}
+.code{font-size:40px;font-weight:700;letter-spacing:.12em;font-variant-numeric:tabular-nums;margin:6px 0}
+.muted{color:var(--muted);font-size:14px}
+.wait{display:inline-flex;gap:8px;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
+.wait::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--control);border-top-color:var(--pri-bg);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+ol{text-align:left;margin:0;padding-left:1.3em;display:grid;gap:8px;font-size:15px}
+.btn{height:44px;border-radius:14px;border:0;font:inherit;font-weight:600;font-size:15px}
+.btn.primary{background:var(--pri-bg);color:var(--pri-ink)}
+.btn.plain{background:transparent;color:var(--muted)}
+.bad{color:var(--negative)}
+</style></head>
+<body>
+<main class="card" id="card"></main>
+<script>
+const s = new URLSearchParams(location.search).get("s") || "code";
+const V = {
+  code: `<img src="app/logo.png" alt=""><h1>두레와 짝짓기</h1>
+    <p class="muted">컴퓨터 화면에 이 숫자가 보이는지 확인하고,<br>컴퓨터에서 "맞아요"를 눌러 주세요.</p>
+    <p class="code">482 913</p><p class="wait">컴퓨터에서 확인을 기다리는 중</p>`,
+  done: `<img src="app/logo.png" alt=""><h1>짝지어졌어요</h1>
+    <p class="muted">이 휴대폰에서 두레를 볼 수 있어요.<br>홈 화면에 추가하면 앱처럼 열리고 알림도 받아요.</p>
+    <ol><li>아래쪽 <b>공유</b> 단추를 눌러요</li><li><b>홈 화면에 추가</b>를 골라요</li><li>홈 화면의 두레를 열고 <b>알림 켜기</b>를 눌러요</li></ol>
+    <button class="btn primary">지금은 그냥 열기</button>`,
+  notify: `<img src="app/logo.png" alt=""><h1>알림을 켤까요?</h1>
+    <p class="muted">에이전트가 내 확인을 기다릴 때 알려 드려요.<br>알림에는 "확인 필요 1개"와 대화 이름만 들어가고, 대화 내용은 들어가지 않아요.</p>
+    <button class="btn primary">알림 켜기</button><button class="btn plain">나중에</button>`,
+  expired: `<img src="app/logo.png" alt=""><h1 class="bad">이 QR은 쓸 수 없어요</h1>
+    <p class="muted">시간이 지났거나 이미 쓴 QR이에요.<br>컴퓨터의 두레 설정 → 휴대폰에서 새 QR을 띄워 주세요.</p>`,
+};
+document.getElementById("card").innerHTML = V[s] || V.code;
+</script>
+</body></html>

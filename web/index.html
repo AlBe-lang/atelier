@@ -6,6 +6,9 @@
 <title>두레</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#e7e6f3">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="tour.css">
 <!-- 글꼴은 바깥에서 받지 않는다 (이 컴퓨터의 글꼴만) -->
@@ -27,6 +30,7 @@
       </label>
     </div>
     <div class="app-header-right">
+      <span class="phone-chip" title="휴대폰에서는 보기, 권한 허용·거부, 부탁만 할 수 있어요">내 맥에 연결됨</span>
       <button class="add-btn" id="open-new" title="새 대화">
         <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="add-label">새 대화</span>
       </button>
@@ -52,6 +56,7 @@
     <main class="projects-section" id="main">
       <!-- 홈: 프로젝트별 목록 -->
       <section class="home-view" id="home-view">
+        <div class="push-bar" id="push-bar" hidden><span>확인이 필요할 때 잠금 화면에 알려 드릴까요?</span><button type="button" class="btn small primary">알림 켜기</button></div>
         <div class="projects-section-header home-head">
           <div class="title-stack">
             <h1>홈</h1>
@@ -187,6 +192,7 @@
         <button type="button" role="tab" data-tab="agents" aria-selected="false">에이전트</button>
         <button type="button" role="tab" data-tab="talk" aria-selected="false">지시와 설명</button>
         <button type="button" role="tab" data-tab="notify" aria-selected="false">알림</button>
+        <button type="button" role="tab" data-tab="phone" aria-selected="false">휴대폰</button>
       </div>
     </div>
 
@@ -294,6 +300,8 @@
       <p class="hint">브라우저를 닫아도 서버가 보내요. 보내는 건 "빵집 폴더의 Codex가 일을 끝냈어요" 같은 사실뿐이에요.</p>
     </section>
 
+    <section class="set-pane" data-pane="phone" role="tabpanel" id="phone-sec" hidden></section>
+
     <div class="dlg-foot">
       <button class="btn primary" value="close">닫기</button>
     </div>
@@ -308,6 +316,7 @@
 <script src="i18n/ja.js"></script>
 <script src="i18n/zh.js"></script>
 <script src="tour.js"></script>
+<script src="qr.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

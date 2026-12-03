@@ -43,6 +43,7 @@
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {}
     if (location.protocol !== "http:" && location.protocol !== "https:") return;
+    if (REMOTE) return;   // 휴대폰에서는 서버 설정을 바꾸지 않는다 (이 휴대폰에만 남김)
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       const { model, ...settings } = S;   // 시험용 모델 설정은 서버에 남기지 않는다
@@ -54,6 +55,9 @@
 
   /* 서버와 이야기하기. 파일을 더블클릭해 열었을 때(file://)는 서버가 없으니 가짜 데이터로 */
   const API = location.protocol === "http:" || location.protocol === "https:";
+  /* 휴대폰 입구로 들어옴 (PRD 16.2, DESIGN 15.4): 보기 · 권한 허용/거부 · 부탁만. 나머지 단추는 숨기고 서버도 막는다 */
+  const REMOTE = API && !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+  if (REMOTE) document.documentElement.classList.add("remote");
   /* 서버 설정을 받은 뒤에 묶음 구성을 되살린다 */
   let settingsReadyDone; const settingsReady = new Promise((ok) => (settingsReadyDone = ok));
   async function api(method, path, body) {
@@ -72,7 +76,7 @@
   /* 편집기로 열기 (PRD 16.3): 서버가 찾은 VS Code · Cursor */
   let editors = API ? [] : (M.editors || []);
   async function loadEditors() {
-    if (!API) return;
+    if (!API || REMOTE) return;
     try { editors = (await api("GET", "/api/editors")).editors || []; } catch (_) { editors = []; }
   }
   const editor = () => editors.find((e) => e.id === S.editor) || editors[0] || null;
@@ -266,7 +270,17 @@
       }
       case "permission": {
         if (b.decided === "expired") return `<p class="b-decided expired" title="${t("서버가 다시 켜져서 이 질문은 취소됐어요. 필요하면 다시 부탁해 주세요")}">${ICON.close}${t("취소됨: {title}", { title: esc(b.title) })}</p>`;
-        if (b.decided) return `<p class="b-decided ${b.decided}">${b.decided === "allow" ? ICON.check + t("허용함: {title}", { title: esc(b.title) }) : ICON.close + t("거부함: {title}", { title: esc(b.title) })}</p>`;
+        if (b.decided) return `<p class="b-decided ${b.decided}">${b.decided === "allow" ? ICON.check + t("허용함: {title}", { title: esc(b.title) }) : ICON.close + t("거부함: {title}", { title: esc(b.title) })}${b.fromPhone ? `<span class="from-phone">${t("휴대폰에서")}</span>` : ""}</p>`;
+        if (REMOTE && b.confirming) return `<div class="b-perm danger confirm" id="${b.id}" tabindex="-1">
+          <p class="perm-level">${t("한 번 더 확인해 주세요")}</p>
+          <p class="perm-title">${esc(b.title)}</p>
+          <p class="confirm-plain">${esc(b.plain)}</p>
+          ${b.reasons?.length ? `<ul class="perm-reasons">${b.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+          <code>${esc(b.cmd)}</code>
+          <div class="perm-btns">
+            <button type="button" class="btn danger-solid" data-act="allow-sure" data-perm="${b.id}">${t("허용하기")}</button>
+            <button type="button" class="btn" data-act="allow-cancel" data-perm="${b.id}">${t("그만두기")}</button>
+          </div></div>`;
         const level = b.level || (b.danger ? "danger" : "caution");
         const canAlways = b.canAlways ?? !b.danger;
         return `<div class="b-perm ${level}${b.danger ? " danger" : ""}" id="${b.id}" tabindex="-1">
@@ -279,7 +293,7 @@
           <div class="perm-btns">
             <button type="button" class="btn ${b.danger ? "danger-outline" : "primary"}" data-act="allow" data-perm="${b.id}">${b.danger ? t("그래도 허용") : t("허용")}</button>
             <button type="button" class="btn" data-act="deny" data-perm="${b.id}">${t("거부")}</button>
-            ${canAlways ? `<button type="button" class="btn link" data-act="always" data-perm="${b.id}" title="${t("이 폴더에서 같은 일은 다음부터 묻지 않아요")}">${t("항상 허용")}</button>` : ""}
+            ${canAlways && !REMOTE ? `<button type="button" class="btn link" data-act="always" data-perm="${b.id}" title="${t("이 폴더에서 같은 일은 다음부터 묻지 않아요")}">${t("항상 허용")}</button>` : ""}
           </div>
 </div>`;
       }
@@ -312,7 +326,7 @@
     return out.join("");
   }
   function renderMsg(m) {
-    if (m.who === "me") return `<div class="msg me">${m.toGroup ? `<p class="to-group">${t("묶음 전체에")}</p>` : ""}<p>${esc(m.text)}</p></div>`;
+    if (m.who === "me") return `<div class="msg me">${m.toGroup ? `<p class="to-group">${t("묶음 전체에")}</p>` : ""}${m.phone ? `<p class="to-group">${t("휴대폰에서")}</p>` : ""}<p>${esc(m.text)}</p></div>`;
     if (m.who === "shared") return `<div class="msg shared"><p class="sh-head">${t("내가 {name}에게 한 말", { name: esc(agent(m.from).name) })}</p><p>${esc(m.text)}</p></div>`;
     return `<div class="msg agent">${m.blocks.map(renderBlock).join("")}</div>`;
   }
@@ -745,12 +759,16 @@
       agentReply(p, blocks, works ? 420 : 120);
     });
   }
-  function decide(p, permId, how) {
-    let b; p.messages.forEach((m) => (m.blocks || []).forEach((x) => { if (x.id === permId) b = x; }));
+  function findPerm(p, id) { let b; (p?.messages || []).forEach((m) => (m.blocks || []).forEach((x) => { if (x.id === id) b = x; })); return b; }
+  function decide(p, permId, how, sure) {
+    const b = findPerm(p, permId);
     if (!b) return;
+    // 휴대폰: 위험한 일은 내용을 다시 보여 주고 한 번 더 눌러야 허용 (서버도 sure 없이는 받지 않음)
+    if (REMOTE && b.danger && how !== "deny" && !sure) { b.confirming = true; render(); return; }
     b.decided = how === "deny" ? "deny" : "allow";
+    if (REMOTE) b.fromPhone = true;
     if (p.live) {   // 실제 에이전트에 답을 보낸다 ("항상 허용"은 M3에서 폴더별로 기억)
-      wsSend({ t: "permission", paneId: p.id, id: permId, allow: how !== "deny", always: how === "always" });
+      wsSend({ t: "permission", paneId: p.id, id: permId, allow: how !== "deny", always: how === "always" && !REMOTE, ...(sure ? { sure: true } : {}) });
       if (how === "always") toast(t("{folder} 폴더에서 같은 일은 다음부터 묻지 않아요. 설정에서 언제든 지울 수 있어요.", { folder: base(p.folder) }));
       p.status = "working"; render(); return;
     }
@@ -788,7 +806,7 @@
     const lastAgent = () => { let m = p.messages[p.messages.length - 1]; if (!m || m.who !== "agent") { m = { who: "agent", blocks: [] }; p.messages.push(m); } return m; };
     switch (e.type) {
       case "session": p.sessionId = e.id; break;
-      case "you": p.messages.push({ who: "me", text: e.text, toGroup: !!e.toGroup }); p.updated = nowHM(); p.resting = false; break;
+      case "you": p.messages.push({ who: "me", text: e.text, toGroup: !!e.toGroup, phone: e.via === "phone" }); p.updated = nowHM(); p.resting = false; break;
       case "note": lastAgent().blocks.push({ type: "note", text: e.text }); break;
       case "context": lastAgent().blocks.push({ type: "context", text: e.text }); break;
       case "handoff": p.messages.push({ who: "agent", blocks: [{ type: "handoff", dir: e.dir, other: e.other, text: e.text }] }); break;
@@ -801,7 +819,7 @@
         break;
       }
       case "auto-allowed": lastAgent().blocks.push({ type: "auto", summary: t("{what} → 자동 허용 ({rule}, 이 폴더에서 항상 허용함)", { what: e.title.replace(/해도 될까요\?|도 될까요\?/, ""), rule: e.rule }) }); break;
-      case "permission-done": p.messages.forEach((m) => (m.blocks || []).forEach((b) => { if (b.id === e.id && !b.decided) b.decided = e.expired ? "expired" : e.allow ? "allow" : "deny"; })); break;
+      case "permission-done": p.messages.forEach((m) => (m.blocks || []).forEach((b) => { if (b.id === e.id) { if (!b.decided) b.decided = e.expired ? "expired" : e.allow ? "allow" : "deny"; b.confirming = false; if (e.via === "phone") b.fromPhone = true; } })); break;
       case "usage": p.tokens += (e.input || 0) + (e.output || 0) + (e.cacheWrite || 0); break;
       case "status":
         p.status = e.status;
@@ -954,7 +972,14 @@
       case "close": closePane(p); break;
       case "max": state.maxId = state.maxId === p.id ? null : p.id; render(); break;
       case "allow": case "deny": case "always": decide(p, actEl.dataset.perm, actEl.dataset.act); break;
-      case "msg-allow": case "msg-deny": e.stopPropagation(); decide(findPane(actEl.dataset.pane), actEl.dataset.perm, actEl.dataset.act.slice(4)); break;
+      case "msg-allow": case "msg-deny": {
+        e.stopPropagation();
+        const mp = findPane(actEl.dataset.pane), mb = findPerm(mp, actEl.dataset.perm);
+        if (REMOTE && mb?.danger && actEl.dataset.act === "msg-allow") { mb.confirming = true; go(openOf(mp)); break; }   // 휴대폰: 대화를 열어 한 번 더
+        decide(mp, actEl.dataset.perm, actEl.dataset.act.slice(4)); break;
+      }
+      case "allow-sure": decide(p, actEl.dataset.perm, "allow", true); break;
+      case "allow-cancel": { const cb = findPerm(p, actEl.dataset.perm); if (cb) cb.confirming = false; render(); break; }
       case "clear-search": $("#search").value = ""; state.query = ""; render(); break;
       case "preview": openPreview(actEl.dataset.file); break;
       case "open-editor": openInEditor(p?.folder); break;
@@ -1336,7 +1361,7 @@
   let msgState = null;
   async function renderChannels() {
     const ul = $("#channel-list");
-    if (API && !msgState) {
+    if (API && !REMOTE && !msgState) {   // 휴대폰에서는 메신저 설정을 묻지 않는다 (서버도 막음)
       try { msgState = (await api("GET", "/api/notify")).channels; } catch (_) { msgState = {}; }
       try { kakaoKey = !!(await api("GET", "/api/secrets?names=msg:kakao-key")).have["msg:kakao-key"]; } catch (_) {}
     }
@@ -1477,7 +1502,7 @@
     $$(".set-tabs [data-tab]", dSet).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
     $$(".set-pane", dSet).forEach((p) => (p.hidden = p.dataset.pane !== name));
   }
-  $(".set-tabs", dSet).addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); });
+  $(".set-tabs", dSet).addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { showTab(b.dataset.tab); if (b.dataset.tab === "phone") renderPhone(); } });
   function openSettings(toAgents) {
     syncSettingsForm(); renderAllow(); closeSide();
     showTab(toAgents ? "agents" : "screen");
@@ -1524,6 +1549,98 @@
     toastTimer = setTimeout(() => el.classList.remove("show"), 4500);
   }
 
+  /* ---------- 휴대폰 연결 (PRD 16.2, DESIGN 15장) ---------- */
+  // 휴대폰 쪽: 홈 화면 앱(서비스 워커)과 잠금 화면 알림
+  async function setupPhone() {
+    if (!("serviceWorker" in navigator)) return;
+    let reg; try { reg = await navigator.serviceWorker.register("/sw.js"); } catch (_) { return; }
+    const bar = $("#push-bar");
+    if (!bar || !("PushManager" in window) || !("Notification" in window)) return;
+    let me; try { me = await api("GET", "/api/phone/me"); } catch (_) { return; }
+    const show = () => { bar.hidden = Notification.permission === "denied" || (me.push && Notification.permission === "granted"); };
+    show();
+    bar.querySelector("button").addEventListener("click", async () => {
+      try {
+        if (await Notification.requestPermission() !== "granted") { show(); return toast(t("알림이 꺼져 있어요. 휴대폰 설정에서 켤 수 있어요.")); }
+        const key = Uint8Array.from(atob(me.vapidKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        await api("POST", "/api/phone/push", { subscription: sub.toJSON() });
+        me.push = true; show(); toast(t("확인이 필요하면 이 휴대폰에 알려 드릴게요."));
+      } catch (e) { toast(t("알림을 켜지 못했어요. 홈 화면에 추가한 두레에서 다시 눌러 주세요.")); }
+    });
+  }
+
+  // 컴퓨터 쪽: 설정 → 휴대폰
+  let phoneTimer = null;
+  const phoneSec = $("#phone-sec");
+  const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? t("방금") : m < 60 ? t("{n}분 전", { n: m }) : m < 1440 ? t("{n}시간 전", { n: Math.round(m / 60) }) : t("{n}일 전", { n: Math.round(m / 1440) }); };
+  const day = (ms) => { const d = new Date(ms); return DureI18n.lang === "ko" ? `${d.getMonth() + 1}월 ${d.getDate()}일` : d.toLocaleDateString(DureI18n.locale, { month: "long", day: "numeric" }); };
+  let phonePair = null;   // { url, expires } 띄운 QR
+  async function renderPhone() {
+    if (!phoneSec) return;
+    clearTimeout(phoneTimer);
+    if (!API) { phoneSec.innerHTML = `<p class="hint">${t("두레를 켜서 열면 쓸 수 있어요.")}</p>`; return; }
+    let st; try { st = await api("GET", "/api/phone"); } catch (e) { phoneSec.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    const ts = st.tailscale;
+    const check = (ok, text, help) => `<li class="ph-check ${ok ? "on" : ""}"><span class="ph-dot" aria-hidden="true">${ok ? "✓" : "!"}</span><span><b>${text}</b>${!ok && help ? `<small>${help}</small>` : ""}</span></li>`;
+    const ready = ts.installed && ts.running && ts.https;
+    const toggle = `<label class="check ph-toggle"><input type="checkbox" id="phone-on" ${st.on ? "checked" : ""} ${!ready && !st.on ? "disabled" : ""}> ${t("휴대폰 연결")}</label>`;
+    let html = toggle;
+    if (!st.on) {
+      html += `<p class="hint">${t("켜면 내 Tailscale 네트워크 안의 휴대폰에서만 두레를 볼 수 있어요. 휴대폰에서는 대화 보기, 권한 허용·거부, 짧은 부탁만 돼요.")}</p>
+        <p class="sub-h">${t("준비")}</p><ul class="ph-checks">
+        ${check(ts.installed, t("Tailscale 앱이 있어요"), t("tailscale.com에서 Tailscale을 받아 설치해 주세요. 휴대폰에도 Tailscale 앱을 깔아요."))}
+        ${ts.installed ? check(ts.running, t("Tailscale이 켜져 있고 로그인돼 있어요"), t("메뉴 막대의 Tailscale 아이콘에서 Tailscale을 켜고 로그인해 주세요. 휴대폰도 같은 계정으로 로그인해요.")) : ""}
+        ${ts.running ? check(ts.https, t("HTTPS 인증서가 켜져 있어요"), t("Tailscale 관리 화면 → DNS에서 HTTPS 인증서를 켜 주세요. 한 번만 하면 돼요.")) : ""}
+        </ul>${ready ? "" : `<button type="button" class="btn small" data-ph="recheck">${t("다시 확인")}</button>`}`;
+    } else {
+      const pr = st.pairing;
+      if (pr.state === "check") html += `<div class="ph-confirm" role="alertdialog" aria-labelledby="ph-c-t">
+          <p class="sub-h" id="ph-c-t" style="margin-top:0">${t("휴대폰에 이 숫자가 보이나요?")}</p>
+          <p class="ph-code num">${esc(pr.code.slice(0, 3))} ${esc(pr.code.slice(3))}</p>
+          <p class="hint">${t("같으면 \"맞아요\"를 눌러 주세요. 다르면 다른 사람이 들어오려는 것일 수 있어요.")}</p>
+          <div class="perm-btns"><button type="button" class="btn primary" data-ph="yes">${t("맞아요")}</button><button type="button" class="btn" data-ph="no">${t("아니에요")}</button></div></div>`;
+      else if (pr.state === "waiting" && phonePair) {
+        const left = Math.max(0, pr.expires - Date.now()), mm = Math.floor(left / 60000), ss = String(Math.floor(left / 1000) % 60).padStart(2, "0");
+        html += `<div class="ph-qrbox">${window.DureQR ? window.DureQR.svg(phonePair.url, t("휴대폰 짝짓기 QR")) : ""}<div>
+          <p class="sub-h" style="margin-top:0">${t("휴대폰 카메라로 찍어 주세요")}</p>
+          <p class="hint">${t("휴대폰에서 Tailscale이 켜져 있어야 열려요.")}<br>${t("이 그림은 {time} 뒤에 바뀌고, 한 번만 쓸 수 있어요.", { time: `<b class="num">${mm}:${ss}</b>` })}</p>
+          <button type="button" class="btn small link" data-ph="cancel">${t("그만두기")}</button></div></div>`;
+      } else html += `<p class="hint">${t("휴대폰 주소")}: <span class="ph-addr">${esc(st.address)}</span></p>`;
+      html += `<p class="sub-h">${t("짝지은 휴대폰")}</p>`;
+      html += st.devices.length ? `<ul class="channel-list ph-devices">${st.devices.map((d) => `<li><div class="ph-dev"><span><b>${esc(d.name)}</b>
+          <small>${t("{date} 짝지음, {ago} 사용", { date: day(d.created), ago: ago(d.lastSeen) })}${d.push ? `, ${t("알림 받음")}` : ""}</small>
+          ${d.lastAction ? `<small>${t("마지막: {what}", { what: esc(d.lastAction) })}</small>` : `<small>${t("30일 동안 안 쓰면 저절로 끊겨요")}</small>`}</span>
+          <button type="button" class="btn small link danger" data-ph-del="${esc(d.id)}">${t("끊기")}</button></div></li>`).join("")}</ul>`
+        : `<p class="hint">${t("아직 없어요.")}</p>`;
+      html += `<div class="share-row">${pr.state === "none" ? `<button type="button" class="btn small" data-ph="pair">${t("휴대폰 더하기")}</button>` : ""}${st.devices.length ? `<button type="button" class="btn small link danger" data-ph="all">${t("모두 끊기")}</button>` : ""}</div>`;
+      if (pr.state === "none") phonePair = null;
+    }
+    phoneSec.innerHTML = html;
+    // QR을 띄우는 동안·숫자를 기다리는 동안은 2초마다 다시 본다
+    if (st.on && st.pairing.state !== "none" && dSet.open) phoneTimer = setTimeout(renderPhone, 2000);
+  }
+  phoneSec?.addEventListener("change", async (e) => {
+    if (e.target.id !== "phone-on") return;
+    e.target.disabled = true;
+    try { await api("POST", e.target.checked ? "/api/phone/on" : "/api/phone/off"); if (e.target.checked) await phoneStartPair(); }
+    catch (err) { toast(err.message); }
+    renderPhone();
+  });
+  async function phoneStartPair() { phonePair = await api("POST", "/api/phone/pair"); }
+  phoneSec?.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ph],[data-ph-del]"); if (!b) return;
+    try {
+      const a = b.dataset.ph;
+      if (a === "pair") await phoneStartPair();
+      else if (a === "cancel") { await api("DELETE", "/api/phone/pair"); phonePair = null; }
+      else if (a === "yes" || a === "no") { await api("POST", "/api/phone/answer", { ok: a === "yes" }); phonePair = null; if (a === "yes") toast(t("휴대폰과 짝지었어요.")); }
+      else if (a === "all") await api("DELETE", "/api/phone/devices");
+      else if (b.dataset.phDel) await api("DELETE", `/api/phone/devices/${b.dataset.phDel}`);
+    } catch (err) { toast(err.message); }
+    renderPhone();
+  });
+
   /* 시작 */
   matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applySettings);
   applySettings(); render();
@@ -1537,7 +1654,8 @@
     }).catch(() => {}));
     const agentsLoaded = loadAgents().then(render); loadEditors().then(render); connect();
     // 처음 쓰는 사람에게만 한 번: 설정과 에이전트를 받고, 지난 대화가 돌아올 틈을 준 뒤 아무 대화도 없을 때
-    Promise.all([settingsReady, agentsLoaded]).then(() => setTimeout(() => { if (!S.tourDone && !state.panes.length) startTour(); }, 1200));
+    if (!REMOTE) Promise.all([settingsReady, agentsLoaded]).then(() => setTimeout(() => { if (!S.tourDone && !state.panes.length) startTour(); }, 1200));
+    if (REMOTE) setupPhone();
   }
 
   /* 사용 안내 (web/tour.js) */

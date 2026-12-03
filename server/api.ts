@@ -11,6 +11,7 @@ import { deleteSecret, hasSecret, SecretError, setSecret } from "./secrets.ts";
 import { CHANNELS, NotifyError, Notifier, type Channel } from "./notify.ts";
 import { setServerLang, t } from "./i18n.ts";
 import { defaultAppDirs, findEditors, openIn, resolveTarget, type Launcher } from "./editors.ts";
+import { PhoneError, type Phone } from "./phone.ts";
 
 export interface ApiContext {
   store: Store;
@@ -21,6 +22,13 @@ export interface ApiContext {
   port?: number;
   editorAppDirs?: string[];   // 시험용: 맥 앱을 찾을 폴더 (기본 /Applications · ~/Applications)
   launchEditor?: Launcher;    // 시험용: 편집기를 실제로 띄우지 않고 받기만
+  phone?: {                   // 휴대폰 연결 (main.ts가 채움, DESIGN 15장)
+    phone: Phone;
+    on: () => Promise<void>;
+    off: () => Promise<void>;
+    status: () => Promise<unknown>;
+    pairUrl: (secret: string) => string;
+  };
 }
 
 const JSON_TYPE = "application/json; charset=utf-8";
@@ -222,8 +230,28 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, url: 
       return send(res, 200, { workRoot: display(cfg.workRoot, ctx.homeDir) });
     }
 
+    // 휴대폰 연결 (컴퓨터 화면에서만. 휴대폰 입구는 main.ts가 따로 막는다)
+    if (ctx.phone && p.startsWith("/api/phone")) {
+      const ph = ctx.phone;
+      if (m === "GET" && p === "/api/phone") return send(res, 200, await ph.status());
+      if (m === "POST" && p === "/api/phone/on") { await ph.on(); return send(res, 200, await ph.status()); }
+      if (m === "POST" && p === "/api/phone/off") { await ph.off(); return send(res, 200, await ph.status()); }
+      if (m === "POST" && p === "/api/phone/pair") {
+        const { secret, expires } = ph.phone.startPairing();
+        const link = ph.pairUrl(secret);
+        if (!link) { ph.phone.cancelPairing(); return send(res, 409, { error: t("먼저 휴대폰 연결을 켜 주세요.") }); }
+        return send(res, 200, { url: link, expires });
+      }
+      if (m === "DELETE" && p === "/api/phone/pair") { ph.phone.cancelPairing(); return send(res, 200, { ok: true }); }
+      if (m === "POST" && p === "/api/phone/answer") { await ph.phone.answer((await readJson(req)).ok === true); return send(res, 200, await ph.status()); }
+      if (m === "DELETE" && p === "/api/phone/devices") { await ph.phone.removeAll(); return send(res, 200, await ph.status()); }
+      const dm = p.match(/^\/api\/phone\/devices\/([A-Za-z0-9_-]{1,40})$/);
+      if (m === "DELETE" && dm) { await ph.phone.remove(dm[1]); return send(res, 200, await ph.status()); }
+    }
+
     return send(res, 404, { error: t("없는 API예요.") });
   } catch (e) {
+    if (e instanceof PhoneError) return send(res, e.status, { error: e.message });
     if (e instanceof FolderError || e instanceof SecretError || e instanceof NotifyError) return send(res, e.status, { error: e.message });
     console.error("[api]", e);
     return send(res, 500, { error: t("서버에서 문제가 생겼어요. 터미널 창의 메시지를 확인해 주세요.") });

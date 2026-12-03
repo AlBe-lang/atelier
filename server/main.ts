@@ -11,6 +11,7 @@ import { rootNameFor, Store } from "./store.ts";
 import { Sessions } from "./sessions.ts";
 import { Notifier } from "./notify.ts";
 import { setServerLang, t } from "./i18n.ts";
+import { DEVICE_COOKIE, deviceCookie, findTailscale, Phone, PhoneError, serveOff, serveOn, tsRunner, tsState, type FetchLike, type TsRun, type TsState } from "./phone.ts";
 
 export const VERSION = "0.1.0";
 
@@ -22,6 +23,7 @@ const TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json",
 };
 
 const SECURITY_HEADERS = {
@@ -41,6 +43,9 @@ export interface ServerOptions {
   fetchImpl?: ConstructorParameters<typeof Notifier>[1];   // 시험용: 메신저로 실제로 보내지 않고 요청만 받는다
   editorAppDirs?: string[];   // 시험용: 맥 앱을 찾을 폴더
   launchEditor?: ApiContext["launchEditor"];   // 시험용: 편집기를 실제로 띄우지 않음
+  phonePort?: number;         // 휴대폰 입구 포트 (기본 8796, 시험은 0)
+  tailscale?: TsRun | null;   // 시험용: 가짜 tailscale 명령 (null = 없음)
+  pushFetch?: FetchLike;   // 시험용: 웹 푸시를 실제로 보내지 않음
 }
 
 export interface Running {
@@ -92,10 +97,120 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     launchEditor: opts.launchEditor,
   };
   const sessions = new Sessions(homeDir, api.pathEnv, api.store, api.notifier);
+  const phone = new Phone(api.store.dir, { fetchImpl: opts.pushFetch });
+  sessions.onWaiting = (n, name) => { void phone.notify(t("두레"), t("확인 필요 {n}개, {name}", { n, name })).catch(() => 0); };
   // 브라우저 화면은 쿠키로, VS Code 확장처럼 브라우저가 아닌 곳은 "Authorization: Bearer 표"로 들어온다.
   // 표는 켤 때마다 새로 만들고, 나만 읽을 수 있는 접속 파일(connect.json, 600)에만 적는다
   const bearer = (req: IncomingMessage) => { const h = req.headers.authorization; return !!h && h.startsWith("Bearer ") && sameToken(h.slice(7), opts.token); };
   const authed = (req: IncomingMessage) => sameToken(readCookie(req, COOKIE), opts.token) || bearer(req);
+
+
+  /* ---------- 휴대폰 입구 (DESIGN 15장): 127.0.0.1의 다른 포트. Tailscale Serve만 이리로 이어 준다 ---------- */
+  let tsBin: TsRun | null | undefined = opts.tailscale;
+  const ts = async (): Promise<TsRun | null> => { if (tsBin === undefined) { const b = await findTailscale(api.pathEnv); tsBin = b ? tsRunner(b) : null; } return tsBin; };
+  let remote: { server: ReturnType<typeof createServer>; port: number; st: TsState } | null = null;
+  const rwss = new WebSocketServer({ noServer: true });
+  const REMOTE_OPEN = new Set(["/pair", "/pair.html", "/logo.png", "/favicon.png", "/apple-touch-icon.png", "/manifest.webmanifest", "/i18n.js", "/i18n/en.js", "/i18n/ja.js", "/i18n/zh.js"]);
+  // 휴대폰에서 되는 API (DESIGN 15.4). 나머지는 403
+  const REMOTE_API = new Set(["GET /api/health", "GET /api/agents", "GET /api/settings"]);
+  const fromMyTailnet = (req: IncomingMessage, st: TsState, rport: number) => {
+    const host = req.headers.host ?? "", fwd = String(req.headers["x-forwarded-host"] ?? "");
+    const hostOk = host === st.dnsName || (host === `127.0.0.1:${rport}` && fwd === st.dnsName);
+    const login = String(req.headers["tailscale-user-login"] ?? "");
+    const origin = req.headers.origin;
+    return hostOk && !!st.login && login === st.login && (!origin || origin === `https://${st.dnsName}`);
+  };
+  const body = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
+    let size = 0; const chunks: Buffer[] = [];
+    for await (const c of req) { size += (c as Buffer).length; if (size > 8192) throw new PhoneError(413, t("보낸 내용이 너무 커요.")); chunks.push(c as Buffer); }
+    try { const v = JSON.parse(Buffer.concat(chunks).toString("utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; }
+  };
+  async function remoteRequest(req: IncomingMessage, res: ServerResponse) {
+    res.once("finish", () => { if (!req.readableEnded) req.resume(); });   // 읽지 않고 거절한 본문은 버린다 (다음 요청이 꼬이지 않게)
+    const r = remote;
+    if (!r || !fromMyTailnet(req, r.st, r.port)) return deny(res, 403, t("내 Tailscale 계정의 기기에서만 들어올 수 있어요."));
+    const url = new URL(req.url ?? "/", "https://x");
+    const changes = req.method !== "GET" && req.method !== "HEAD";
+    if (changes && !req.headers.origin) return json(res, 403, { error: t("이 화면에서 보낸 요청이 아니에요.") });
+    try {
+      // 짝짓기 (아직 열쇠 없음)
+      if (req.method === "POST" && url.pathname === "/pair/open") return json(res, 200, phone.phoneOpen((await body(req)).secret, String(req.headers["user-agent"] ?? "")));
+      if (req.method === "POST" && url.pathname === "/pair/wait") {
+        const w = phone.phoneWait((await body(req)).secret);
+        if (w.state !== "ok") return json(res, 200, w);
+        res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store", "Set-Cookie": deviceCookie(w.token), ...SECURITY_HEADERS });
+        return res.end(JSON.stringify({ state: "ok" }));
+      }
+      if (req.method === "GET" && REMOTE_OPEN.has(url.pathname)) return serveStatic(opts.webDir, url.pathname === "/pair" ? "/pair.html" : url.pathname, res);
+      const dev = await phone.auth(readCookie(req, DEVICE_COOKIE));
+      if (!dev) {
+        if (url.pathname.startsWith("/api/")) return json(res, 401, { error: t("이 휴대폰은 아직 짝짓지 않았어요.") });
+        return deny(res, 401, t("이 휴대폰은 아직 짝짓지 않았어요. 컴퓨터의 두레 설정 → 휴대폰에서 QR을 찍어 주세요."));
+      }
+      if (url.pathname === "/api/phone/me" && req.method === "GET") return json(res, 200, { name: dev.name, push: !!dev.push, vapidKey: await phone.vapidKey() });
+      if (url.pathname === "/api/phone/push" && req.method === "POST") { await phone.subscribe(dev.id, (await body(req)).subscription); return json(res, 200, { ok: true }); }
+      if (url.pathname === "/api/phone/push" && req.method === "DELETE") { await phone.unsubscribe(dev.id); return json(res, 200, { ok: true }); }
+      if (url.pathname.startsWith("/api/")) {
+        if (!REMOTE_API.has(`${req.method} ${url.pathname}`)) return json(res, 403, { error: t("휴대폰에서는 할 수 없어요. 컴퓨터에서 해 주세요.") });
+        return handleApi(req, res, url, { ...api, port });
+      }
+      if (changes) return deny(res, 405, t("허용되지 않은 요청이에요."));
+      return serveStatic(opts.webDir, url.pathname, res);
+    } catch (e) {
+      if (e instanceof PhoneError) return json(res, e.status, { error: e.message });
+      return json(res, 500, { error: t("서버에서 문제가 생겼어요.") });
+    }
+  }
+  async function phoneOn(): Promise<void> {
+    const run = await ts();
+    const st = await tsState(run);
+    if (!run || !st.running || !st.https || !st.dnsName || !st.login) throw new PhoneError(409, t("Tailscale 준비가 아직 안 됐어요. 설정 → 휴대폰의 안내를 따라 주세요."));
+    if (!remote) {
+      const srv = createServer((req, res) => { void remoteRequest(req, res); });
+      srv.on("upgrade", async (req, socket, head) => {
+        const r = remote;
+        const dev = r && new URL(req.url ?? "/", "http://x").pathname === "/ws" && fromMyTailnet(req, r.st, r.port) && !!req.headers.origin
+          ? await phone.auth(readCookie(req, DEVICE_COOKIE)) : null;
+        if (!dev) { socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"); return socket.destroy(); }
+        rwss.handleUpgrade(req, socket, head, (ws) => {
+          ws.send(JSON.stringify({ type: "hello", version: VERSION, remote: true }));
+          sessions.attach(ws, { id: dev.id, did: (a) => void phone.did(dev.id, a) });
+        });
+      });
+      const rport = await new Promise<number>((ok, fail) => {
+        srv.once("error", fail);
+        srv.listen(opts.phonePort ?? 8796, "127.0.0.1", () => { const a = srv.address(); ok(typeof a === "object" && a ? a.port : 0); });
+      }).catch(() => new Promise<number>((ok, fail) => { srv.removeAllListeners("error"); srv.once("error", fail); srv.listen(0, "127.0.0.1", () => { const a = srv.address(); ok(typeof a === "object" && a ? a.port : 0); }); }));
+      remote = { server: srv, port: rport, st };
+    }
+    remote.st = st;
+    try { await serveOn(run, st.dnsName, remote.port); }
+    catch (e) { await closeRemote(); throw e; }
+    await phone.setOn(true);
+  }
+  async function closeRemote() {
+    const r = remote; remote = null;
+    if (!r) return;
+    rwss.clients.forEach((c) => c.terminate());
+    await new Promise<void>((done) => r.server.close(() => done()));
+  }
+  async function phoneOff(keep = false): Promise<void> {
+    const r = remote, run = await ts();
+    if (r && run) await serveOff(run, r.st.dnsName, r.port).catch(() => {});
+    await closeRemote();
+    if (!keep) await phone.setOn(false);
+  }
+  api.phone = {
+    phone,
+    on: phoneOn,
+    off: () => phoneOff(),
+    async status() {
+      const st = await tsState(await ts());
+      return { on: !!remote, port: remote?.port ?? null, address: remote ? `https://${remote.st.dnsName}` : st.dnsName ? `https://${st.dnsName}` : "", tailscale: { installed: st.installed, running: st.running, loggedIn: st.loggedIn, https: st.https },
+        pairing: phone.pairingView(), devices: await phone.list() };
+    },
+    pairUrl: (secret: string) => (remote ? `https://${remote.st.dnsName}/pair#${secret}` : ""),
+  };
 
   const server = createServer(async (req, res) => {
     if (!hostOk(req, port)) return deny(res, 403, t("이 주소로는 들어올 수 없어요. 두레가 연 주소를 쓰세요."));
@@ -154,7 +269,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // 서버가 쓰는 말의 언어: 저장된 설정에서 한 번 읽는다 ("" = 컴퓨터 따라가기 → 서버는 한국어)
   const connectFile = join(api.store.dir, "connect.json");
   const restored = api.store.loadSettings().then((s) => { setServerLang(s.lang || "ko"); api.store.rootName = rootNameFor(s.lang); })
-    .then(() => sessions.restore());   // 지난번에 열어 둔 창을 "쉬는 중"으로 되살린다
+    .then(() => sessions.restore())   // 지난번에 열어 둔 창을 "쉬는 중"으로 되살린다
+    .then(async () => { if (await phone.isOn()) await phoneOn().catch(() => {}); });   // 휴대폰 연결을 켜 두었으면 다시 연다 (Tailscale이 안 되면 꺼진 채로)
   return restored.then(() => new Promise((ok, fail) => {
     server.once("error", fail);
     server.listen(opts.port, "127.0.0.1", () => {
@@ -170,6 +286,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         sessions,
         close: async () => {
           await sessions.closeAll();   // 에이전트 프로세스를 남기지 않는다
+          await phoneOff(true);        // 휴대폰 입구를 닫고 Tailscale serve도 끈다 (다음에 켜면 되살림)
           try { if (JSON.parse(await readFile(connectFile, "utf8")).token === opts.token) await rm(connectFile); } catch { /* 없거나 다른 두레의 것 */ }
           await new Promise<void>((done) => { wss.clients.forEach((c) => c.terminate()); wss.close(); server.close(() => done()); });
         },
