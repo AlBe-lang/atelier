@@ -1,6 +1,8 @@
 // 줄 단위 JSON-RPC로 말하는 CLI(Codex app-server, ACP 에이전트)를 띄우고 주고받는 공통 부분.
 // 남이 만든 라이브러리 없이 필요한 만큼만: 요청(call)·알림(notify)·상대가 묻는 요청에 답하기(respond).
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawnAgent, stopAgent } from "../proc.ts";
+import { t } from "../i18n.ts";
 
 export interface RpcOptions {
   bin: string; args: string[]; cwd: string; pathEnv: string;
@@ -27,7 +29,7 @@ export class RpcProc {
     this.withVersion = o.withVersion;
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: o.pathEnv, ...(o.env ?? {}) };
     for (const k of o.unsetEnv ?? []) delete env[k];
-    const p = spawn(o.bin, o.args, { cwd: o.cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+    const p = spawnAgent(o.bin, o.args, { cwd: o.cwd, env, stdio: ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
     this.proc = p;
     p.stdout.setEncoding("utf8");
     p.stdout.on("data", (d: string) => this.onData(d));
@@ -35,14 +37,14 @@ export class RpcProc {
     p.stderr.on("data", (d: string) => { this.stderr = (this.stderr + d).slice(-4000); });
     p.on("error", (err) => this.onSpawnError(err));
     p.on("exit", (code) => {
-      for (const w of this.waiting.values()) w.fail(new Error("에이전트가 꺼졌어요."));
+      for (const w of this.waiting.values()) w.fail(new Error(t("에이전트가 꺼졌어요.")));
       this.waiting.clear();
       if (!this.stopping) this.onExit(code);
     });
   }
 
   private write(obj: Record<string, unknown>) {
-    if (!this.running) throw new Error("에이전트가 꺼져 있어요.");
+    if (!this.running) throw new Error(t("에이전트가 꺼져 있어요."));
     this.proc!.stdin.write(JSON.stringify(this.withVersion ? { jsonrpc: "2.0", ...obj } : obj) + "\n");
   }
   call(method: string, params: unknown): Promise<any> {
@@ -70,7 +72,7 @@ export class RpcProc {
       const w = typeof m.id === "number" ? this.waiting.get(m.id) : undefined;
       if (!w) continue;
       this.waiting.delete(m.id);
-      if (m.error) w.fail(new Error(String(m.error.message ?? "에이전트가 요청을 거절했어요.")));
+      if (m.error) w.fail(new Error(String(m.error.message ?? t("에이전트가 요청을 거절했어요."))));
       else w.ok(m.result);
     }
   }
@@ -80,7 +82,7 @@ export class RpcProc {
     this.stopping = true;
     const p = this.proc;
     await new Promise<void>((done) => {
-      const t = setTimeout(() => p.kill("SIGTERM"), 1500);
+      const t = setTimeout(() => stopAgent(p), 1500);
       p.once("exit", () => { clearTimeout(t); done(); });
       p.stdin.end();
     });

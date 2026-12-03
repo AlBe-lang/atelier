@@ -10,7 +10,7 @@ import { request } from "node:http";
 import WebSocket from "ws";
 import { startServer } from "../../server/main.ts";
 
-const root = mkdtempSync(join(tmpdir(), "atelier-measure-"));
+const root = mkdtempSync(join(tmpdir(), "dure-measure-"));
 const home = join(root, "home"), bin = join(root, "bin"), vault = join(root, "vault.json");
 mkdirSync(join(home, "빵집"), { recursive: true }); mkdirSync(bin);
 writeFileSync(join(bin, "security"), `#!${process.execPath}

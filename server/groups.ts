@@ -2,9 +2,10 @@
 // 여기에는 상태가 없는 계산만 둔다 (검사하기 쉽게). 실제로 보내고 넘기는 일은 sessions.ts.
 import { basename } from "node:path";
 import type { AgentEvent } from "./adapters/types.ts";
+import { t } from "./i18n.ts";
 
 export type Way = "split" | "together";
-export interface Group { id: string; name: string; way: Way; maker: string; members: string[]; auto: boolean }
+export interface Group { id: string; name: string; way: Way; maker: string; members: string[]; auto: boolean; color: string }
 export type Role = "maker" | "reviewer" | "together";
 
 /** 부탁 하나에 대한 주고받기 진행 상태 */
@@ -20,21 +21,24 @@ export interface Run {
 
 export const LIMIT = { rounds: 2, tokens: 150_000 };   // 사용자 결정 (2026-11-20)
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const COLOR = /^#[0-9a-fA-F]{6}$/;
 
-/** 화면이 보낸 묶음 목록을 검사한다: 있는 창만, 창 하나는 한 묶음에만, 두 창 이상 */
+/** 화면이 보낸 프로젝트(묶음) 목록을 검사한다: 있는 창만, 창 하나는 한 프로젝트에만, 한 창 이상.
+    같이 일하기(역할·넘기기)는 두 창 이상일 때만 sessions.ts가 켠다 (DESIGN 14.2) */
 export function cleanGroups(raw: unknown, known: Set<string>): Group[] {
   const out: Group[] = [];
   const used = new Set<string>();
   for (const g of Array.isArray(raw) ? raw.slice(0, 50) : []) {
     if (!g || typeof g.id !== "string" || !ID.test(g.id) || out.some((x) => x.id === g.id)) continue;
     const members = (Array.isArray(g.members) ? g.members : []).filter((p: unknown) => typeof p === "string" && known.has(p) && !used.has(p));
-    if (members.length < 2) continue;
+    if (members.length < 1) continue;
     members.forEach((p: string) => used.add(p));
     out.push({
-      id: g.id, name: String(g.name ?? "묶음").slice(0, 60) || "묶음",
+      id: g.id, name: String(g.name ?? t("프로젝트")).slice(0, 60) || t("프로젝트"),
       way: g.way === "together" ? "together" : "split",
       maker: members.includes(g.maker) ? g.maker : members[0],
       members, auto: g.auto !== false,
+      color: typeof g.color === "string" && COLOR.test(g.color) ? g.color.toLowerCase() : "",
     });
   }
   return out;
@@ -58,7 +62,8 @@ export function lastAnswer(log: AgentEvent[], from = 0): string {
 export function changedFiles(log: AgentEvent[], from = 0): string[] {
   const out = new Set<string>();
   for (const e of log.slice(from)) {
-    if (e.type === "tool" && e.file && /쓰는|고치는/.test(e.summary)) out.add(basename(e.file));
+    // 글(번역됨)이 아니라 도구 종류로 판단한다
+    if (e.type === "tool" && e.file && /^(Write|Edit|MultiEdit)$/.test(e.name)) out.add(basename(e.file));
     if (e.type === "tool" && e.name === "Bash") { const m = e.summary.match(/>{1,2}\s*['"]?([^\s'"]+)\s*$/); if (m) out.add(basename(m[1])); }
   }
   return [...out].slice(0, 8);
@@ -67,6 +72,7 @@ export function changedFiles(log: AgentEvent[], from = 0): string[] {
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const oneLine = (s: string) => s.replace(/```[\s\S]*?```/g, " ").replace(/\s+/g, " ").trim();
 
+// i18n? 에이전트에게 보내는 말 (아래 digestLine·digest·roleLine·REVIEW_HOW·reviewRequest·fixRequest 모두)
 /** 다른 창에서 있었던 일 한 줄 (모델을 부르지 않고 기록에서 뽑음). 창 하나당 600자 */
 export function digestLine(name: string, role: string, log: AgentEvent[], from: number): string {
   const part = log.slice(from);

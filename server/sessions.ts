@@ -17,11 +17,13 @@ import { classify, type Classified } from "./permissions.ts";
 import type { Store } from "./store.ts";
 import { API_KEY_ENV, getSecret } from "./secrets.ts";
 import { messageFor, type Notifier } from "./notify.ts";
+import { t } from "./i18n.ts";
 import { canHandoff, changedFiles, cleanGroups, digest, digestLine, fixRequest, lastAnswer, LIMIT, parseReview, reviewRequest, roleLine, roleOf, type Group, type Role, type Run } from "./groups.ts";
 
 export interface OpenMsg {
   t: "open"; paneId: string; agent: string; folder: string;
   perm?: StartOptions["permMode"]; rules?: string; visual?: string; resumeId?: string; model?: string; auth?: "sub" | "api";
+  title?: string;   // 대화 이름 (사용자가 적은 것, 비우면 화면이 첫 부탁으로 지음)
 }
 type ClientMsg =
   | OpenMsg
@@ -33,13 +35,15 @@ type ClientMsg =
   | { t: "group-send"; groupId: string; text: string }     // 묶음 전체에 부탁
   | { t: "group-review"; groupId: string }                 // 자동 넘기기를 껐을 때: 검토 맡기기
   | { t: "group-continue"; groupId: string }               // 상한에 걸려 멈춘 것을 계속
-  | { t: "move"; paneId: string; folder: string };         // 폴더 모으기: 다른 폴더에서 새 대화로
+  | { t: "move"; paneId: string; folder: string }
+  | { t: "title"; paneId: string; title: string };          // 대화 이름 바꾸기         // 폴더 모으기: 다른 폴더에서 새 대화로
 
 /** 다시 실행할 때 필요한 선택 (창을 열 때 정한 것) */
 interface Opts { perm: StartOptions["permMode"]; rules: string; visual: string; model?: string; auth: "sub" | "api" }
 
 interface Session {
   paneId: string; agent: string; folder: string;
+  title: string;           // 대화 이름 (빈 글자면 화면이 첫 부탁으로 보여 줌)
   adapter: Adapter | null;   // null = 쉬는 중 (서버가 다시 켜진 뒤 아직 말을 안 보냄)
   log: AgentEvent[];       // 다시 붙는 화면에 보낼 지난 이벤트 (최근 2000개)
   sessionId?: string;
@@ -58,6 +62,8 @@ interface Session {
 }
 
 const PANE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+/** 대화 이름: 글자만, 줄바꿈·제어 문자 빼고 60자까지 */
+export const cleanTitle = (v: unknown) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) : "");
 const UUID = /^[A-Za-z0-9_.:-]{1,80}$/;   // 이어 가기 번호 (Claude·Codex·ACP 모두 이 안에 들어옴)
 const PERMS = new Set(["ask", "edits", "auto", "plan", "machine"]);
 
@@ -97,7 +103,7 @@ export class Sessions {
       if (last && (last.status === "working" || last.status === "waiting")) log.push({ type: "status", status: "done" });
       const o = r.opts ?? {};
       this.map.set(r.paneId, {
-        paneId: r.paneId, agent: r.agent, folder: String(r.folder ?? r.cwd), cwd: r.cwd, realHome: String(r.realHome ?? this.homeDir),
+        paneId: r.paneId, agent: r.agent, folder: String(r.folder ?? r.cwd), title: cleanTitle(r.title), cwd: r.cwd, realHome: String(r.realHome ?? this.homeDir),
         adapter: null, log, sessionId: typeof r.sessionId === "string" && UUID.test(r.sessionId) ? r.sessionId : undefined, asked: new Map(), queue: [], seen: {},
         opts: { perm: PERMS.has(o.perm) ? o.perm : "ask", rules: String(o.rules ?? ""), visual: String(o.visual ?? "diagram"), model: typeof o.model === "string" ? o.model : undefined, auth: o.auth === "api" ? "api" : "sub" },
       });
@@ -116,7 +122,8 @@ export class Sessions {
   // ---------- 묶음 (3단계, DESIGN 13장) ----------
   private groups: Group[] = [];
   private runs = new Map<string, Run>();
-  private groupOf(paneId: string) { return this.groups.find((g) => g.members.includes(paneId)); }
+  /** 같이 일하는 프로젝트: 대화가 둘 이상일 때만 (하나뿐이면 혼자 대화와 같다) */
+  private groupOf(paneId: string) { return this.groups.find((g) => g.members.length >= 2 && g.members.includes(paneId)); }
   private nameOf(s: Session) { return KNOWN_AGENTS.find((k) => k.id === s.agent)?.name ?? s.agent; }
   private members(g: Group) { return g.members.map((id) => this.map.get(id)).filter((x): x is Session => !!x); }
   /** 역할에 맞는 권한 방식: 역할 분담의 검토 담당은 "계획만"(읽기 전용) */
@@ -138,7 +145,7 @@ export class Sessions {
     // 묶음이 사라졌거나 방식·만들기 담당이 바뀌면 진행 중이던 주고받기는 끝낸다
     for (const id of [...this.runs.keys()]) {
       const g = this.groups.find((x) => x.id === id), b = before.get(id);
-      if (!g || !b || g.way !== b.way || g.maker !== b.maker) this.runs.delete(id);
+      if (!g || !b || g.members.length < 2 || g.way !== b.way || g.maker !== b.maker) this.runs.delete(id);
     }
     await this.store?.saveGroups(this.groups);
     this.announce();
@@ -152,7 +159,7 @@ export class Sessions {
     s.restartAfter = false;
     const a = s.adapter; s.adapter = null;
     await a?.stop();
-    this.record(s, { type: "note", text: this.permFor(s) === "plan" && roleOf(this.groupOf(s.paneId), s.paneId) === "reviewer" ? "역할이 바뀌었어요: 이제 검토만 해요 (읽기 전용). 다음 말부터 적용돼요." : "역할이 바뀌었어요. 다음 말부터 원래 권한 방식으로 해요." });
+    this.record(s, { type: "note", text: this.permFor(s) === "plan" && roleOf(this.groupOf(s.paneId), s.paneId) === "reviewer" ? t("역할이 바뀌었어요: 이제 Reviewer예요 (read-only). 다음 말부터 적용돼요.") : t("역할이 바뀌었어요. 다음 말부터 원래 권한 방식으로 해요.") });
   }
 
   /** 에이전트에게 실제로 보낼 글: (역할이 바뀌었으면 역할) + (다른 창 소식) + 부탁 */
@@ -164,7 +171,7 @@ export class Sessions {
     const parts: string[] = [];
     const roleKey = `${g.id}:${role}:${g.maker}`;
     if (s.lastRole !== roleKey) { parts.push(roleLine(role, others.map((o) => this.nameOf(o)))); s.lastRole = roleKey; }
-    if (!skipDigest) {
+    if (!skipDigest) {   // i18n? 에이전트에게 보내는 말 (역할 이름·묶음 소식·[부탁])
       const lines = others.map((o) => digestLine(this.nameOf(o), roleOf(g, o.paneId) === "maker" ? "만들기 담당" : roleOf(g, o.paneId) === "reviewer" ? "검토 담당" : "같이", o.log, Math.min(s.seen[o.paneId] ?? 0, o.log.length)));
       const d = digest(lines);
       if (d) { parts.push(d); this.record(s, { type: "context", text: d }); }
@@ -180,7 +187,7 @@ export class Sessions {
       const ahead = this.members(g).filter((m) => m !== s && m.cwd === s.cwd && this.busy(m)).length;
       if (ahead || s.queue.length) {
         s.queue.push({ text, hidden: opts.hidden });
-        this.record(s, { type: "note", text: `차례 기다리는 중: 같은 폴더를 다른 창이 쓰고 있어요 (앞에 ${Math.max(ahead, 1)}개). 끝나면 보내요.` });
+        this.record(s, { type: "note", text: t("차례 기다리는 중: 같은 폴더를 다른 창이 쓰고 있어요 (앞에 {n}개). 끝나면 보내요.", { n: Math.max(ahead, 1) }) });
         return;
       }
     }
@@ -214,20 +221,20 @@ export class Sessions {
     if (!run || g.way !== "split") return;
     const role = roleOf(g, s.paneId);
     if (role === "maker" && (run.step === "make" || run.step === "fix")) {
-      if (!g.auto) { run.step = "await-review"; this.announce(); this.record(s, { type: "note", text: "끝났어요. 검토가 필요하면 묶음 막대의 '검토 맡기기'를 눌러 주세요." }); return; }
+      if (!g.auto) { run.step = "await-review"; this.announce(); this.record(s, { type: "note", text: t("끝났어요. 검토가 필요하면 프로젝트 위쪽의 '검토 맡기기'를 눌러 주세요.") }); return; }
       return this.toReviewers(g, run);
     }
     if (role === "reviewer" && run.step === "review") {
       const res = parseReview(lastAnswer(s.log, run.startAt[s.paneId] ?? 0));
       run.reviews[s.paneId] = res ?? { ok: null, fixes: [] };
-      if (!res) this.record(s, { type: "note", text: "검토 결과 모양(agentdesk-review)이 없어서 '고칠 것 없음'으로 봤어요." });
+      if (!res) this.record(s, { type: "note", text: t("검토 결과 모양(agentdesk-review)이 없어서 '고칠 것 없음'으로 봤어요.") });
       const reviewers = this.members(g).filter((m) => m.paneId !== g.maker);
       if (reviewers.some((r) => !run.reviews[r.paneId])) return;
       const fixes = reviewers.flatMap((r) => run.reviews[r.paneId].fixes);
       const maker = this.map.get(g.maker);
       if (!fixes.length) {
         run.step = "passed"; this.announce();
-        if (maker) this.record(maker, { type: "note", text: "검토 통과: 고칠 것이 없대요." });
+        if (maker) this.record(maker, { type: "note", text: t("검토 통과: 고칠 것이 없대요.") });
         return;
       }
       return this.toMaker(g, run, fixes);
@@ -238,8 +245,8 @@ export class Sessions {
     run.step = "stopped"; run.pending = pending;
     this.announce();
     const maker = this.map.get(g.maker);
-    if (maker) this.record(maker, { type: "note", text: `주고받기 상한(넘기기 ${LIMIT.rounds}번·토큰 ${LIMIT.tokens.toLocaleString("ko-KR")})에 닿아 멈췄어요. 계속하려면 묶음 막대의 '계속하기'를 눌러 주세요.` });
-    void this.notifier?.broadcast(`[아틀리에] ${g.name} 묶음이 주고받기 상한에 닿아 멈췄어요. 계속할지 골라 주세요.`).catch(() => 0);
+    if (maker) this.record(maker, { type: "note", text: t("Handoff 상한({rounds}번·토큰 {tokens})에 닿아 멈췄어요. 계속하려면 프로젝트 위쪽의 '계속하기'를 눌러 주세요.", { rounds: LIMIT.rounds, tokens: LIMIT.tokens.toLocaleString("ko-KR") }) });
+    void this.notifier?.broadcast(t("[두레] {name} 프로젝트가 handoff 상한에 닿아 멈췄어요. 계속할지 골라 주세요.", { name: g.name })).catch(() => 0);
   }
 
   /** 만들기 담당이 끝남 → 검토 담당들에게 넘김 */
@@ -252,8 +259,8 @@ export class Sessions {
     const text = reviewRequest(this.nameOf(maker), run.request, changedFiles(maker.log, run.startAt[maker.paneId] ?? 0), lastAnswer(maker.log, run.startAt[maker.paneId] ?? 0));
     this.announce();
     for (const r of reviewers) {
-      this.record(maker, { type: "handoff", dir: "out", other: r.agent, text: "검토를 맡겼어요" });
-      this.record(r, { type: "handoff", dir: "in", other: maker.agent, text: "검토 요청을 받았어요" });
+      this.record(maker, { type: "handoff", dir: "out", other: r.agent, text: t("검토를 맡겼어요") });
+      this.record(r, { type: "handoff", dir: "in", other: maker.agent, text: t("검토 요청을 받았어요") });
       run.startAt[r.paneId] = r.log.length;
       for (const o of this.members(g)) if (o !== r) r.seen[o.paneId] = o.log.length;   // 넘기는 글에 이미 담음
       await this.deliver(r, text, { skipDigest: true });
@@ -267,8 +274,8 @@ export class Sessions {
     if (!maker) return;
     run.round++; run.step = "fix";
     const reviewers = this.members(g).filter((m) => m !== maker);
-    for (const r of reviewers) this.record(r, { type: "handoff", dir: "out", other: maker.agent, text: `고칠 것 ${run.reviews[r.paneId]?.fixes.length ?? 0}개를 보냈어요` });
-    this.record(maker, { type: "handoff", dir: "in", other: reviewers[0]?.agent ?? maker.agent, text: `고칠 것 ${fixes.length}개를 받았어요` });
+    for (const r of reviewers) this.record(r, { type: "handoff", dir: "out", other: maker.agent, text: t("고칠 것 {n}개를 보냈어요", { n: run.reviews[r.paneId]?.fixes.length ?? 0 }) });
+    this.record(maker, { type: "handoff", dir: "in", other: reviewers[0]?.agent ?? maker.agent, text: t("고칠 것 {n}개를 받았어요", { n: fixes.length }) });
     run.startAt[maker.paneId] = maker.log.length;
     for (const o of reviewers) maker.seen[o.paneId] = o.log.length;
     this.announce();
@@ -281,7 +288,7 @@ export class Sessions {
     ws.on("message", (raw) => {
       let m: ClientMsg;
       try { m = JSON.parse(String(raw)); } catch { return; }
-      this.handle(ws, m).catch((e) => this.reply(ws, { t: "error", paneId: (m as any).paneId, message: e instanceof FolderError ? e.message : "서버에서 문제가 생겼어요." }));
+      this.handle(ws, m).catch((e) => this.reply(ws, { t: "error", paneId: (m as any).paneId, message: e instanceof FolderError ? e.message : t("서버에서 문제가 생겼어요.") }));
     });
   }
 
@@ -290,13 +297,19 @@ export class Sessions {
 
   private async handle(ws: WebSocket, m: ClientMsg) {
     if (m.t === "attach") {
-      this.reply(ws, { t: "snapshot", sessions: [...this.map.values()].map((s) => ({ paneId: s.paneId, agent: s.agent, folder: s.folder, sessionId: s.sessionId, running: !!s.adapter?.running, log: s.log })) });
+      this.reply(ws, { t: "snapshot", sessions: [...this.map.values()].map((s) => ({ paneId: s.paneId, agent: s.agent, folder: s.folder, title: s.title, sessionId: s.sessionId, running: !!s.adapter?.running, log: s.log })) });
       return this.reply(ws, this.groupState());
     }
     if (m.t === "groups") return this.setGroups(m.groups);
     if (m.t === "group-send" || m.t === "group-review" || m.t === "group-continue") {
       const g = this.groups.find((x) => x.id === m.groupId);
-      if (!g) return this.reply(ws, { t: "error", message: "이 묶음을 찾지 못했어요." });
+      if (!g) return this.reply(ws, { t: "error", message: t("이 프로젝트를 찾지 못했어요.") });
+      if (g.members.length < 2) {   // 대화가 하나뿐: 그 대화에 그냥 보낸다
+        const one = this.map.get(g.members[0]);
+        if (m.t !== "group-send" || !one || typeof m.text !== "string" || !m.text.trim()) return;
+        this.record(one, { type: "you", text: m.text.slice(0, 20000), toGroup: true });
+        return this.deliver(one, m.text.slice(0, 20000));
+      }
       if (m.t === "group-send") {
         if (typeof m.text !== "string" || !m.text.trim()) return;
         const text = m.text.slice(0, 20000);
@@ -305,7 +318,7 @@ export class Sessions {
           const maker = this.map.get(g.maker)!;
           this.runs.set(g.id, { request: text, round: 0, tokens: 0, step: "make", startAt: Object.fromEntries(ms.map((x) => [x.paneId, x.log.length])), reviews: {} });
           this.announce();
-          for (const r of ms) if (r !== maker) this.record(r, { type: "note", text: `묶음 전체 부탁: 만들기 담당(${this.nameOf(maker)})이 끝나면 검토해요.` });
+          for (const r of ms) if (r !== maker) this.record(r, { type: "note", text: t("프로젝트 전체 부탁: Maker({name})가 끝나면 검토해요.", { name: this.nameOf(maker) }) });
           this.record(maker, { type: "you", text, toGroup: true });
           return this.deliver(maker, text);
         }
@@ -329,11 +342,11 @@ export class Sessions {
     const s = this.map.get((m as any).paneId);
     switch (m.t) {
       case "open": {
-        if (s) return this.reply(ws, { t: "opened", paneId: m.paneId, folder: s.folder });
+        if (s) return this.reply(ws, { t: "opened", paneId: m.paneId, folder: s.folder, title: s.title });
         const cwd = await insideHome(expand(String(m.folder ?? ""), this.homeDir), this.homeDir);   // 홈 밖 폴더는 거절
         const realHome = await realpath(this.homeDir);
         const sess: Session = {
-          paneId: m.paneId, agent: String(m.agent), folder: display(cwd, realHome), adapter: null, log: [], cwd, realHome, asked: new Map(), queue: [], seen: {},
+          paneId: m.paneId, agent: String(m.agent), folder: display(cwd, realHome), title: cleanTitle(m.title), adapter: null, log: [], cwd, realHome, asked: new Map(), queue: [], seen: {},
           opts: {
             perm: PERMS.has(m.perm ?? "") ? m.perm! : "ask", rules: String(m.rules ?? ""), visual: String(m.visual ?? "diagram"),
             model: typeof m.model === "string" && /^[A-Za-z0-9._-]{1,60}$/.test(m.model) ? m.model : undefined,
@@ -344,10 +357,10 @@ export class Sessions {
         if (err) return this.reply(ws, { t: "error", paneId: m.paneId, message: err });
         this.map.set(m.paneId, sess);
         this.saveSoon(sess);
-        return this.reply(ws, { t: "opened", paneId: m.paneId, folder: sess.folder });
+        return this.broadcast({ t: "opened", paneId: m.paneId, folder: sess.folder, title: sess.title });
       }
       case "send": {
-        if (!s) return this.reply(ws, { t: "error", paneId: m.paneId, message: "이 창은 아직 열리지 않았어요." });
+        if (!s) return this.reply(ws, { t: "error", paneId: m.paneId, message: t("이 창은 아직 열리지 않았어요.") });
         if (typeof m.text !== "string" || !m.text.trim()) return;
         const text = m.text.slice(0, 20000);
         this.record(s, { type: "you", text });
@@ -370,17 +383,24 @@ export class Sessions {
           clearTimeout(s.saveTimer);
           await this.store?.deleteSession(m.paneId);
           await s.adapter?.stop();
-          if (this.groupOf(m.paneId)) await this.setGroups(this.groups.map((g) => ({ ...g, members: g.members.filter((p) => p !== m.paneId) })));
+          if (this.groups.some((g) => g.members.includes(m.paneId))) await this.setGroups(this.groups.map((g) => ({ ...g, members: g.members.filter((p) => p !== m.paneId) })));
         }
         return;
+      case "title": {
+        if (!s) return;
+        s.title = cleanTitle(m.title);
+        this.broadcast({ t: "opened", paneId: s.paneId, folder: s.folder, title: s.title });
+        this.saveSoon(s);
+        return;
+      }
       case "move": {
         if (!s) return;
         const cwd = await insideHome(expand(String(m.folder ?? ""), this.homeDir), this.homeDir);
         if (cwd === s.cwd) return;
         const a = s.adapter; s.adapter = null; await a?.stop();
         s.cwd = cwd; s.folder = display(cwd, s.realHome); s.sessionId = undefined; s.lastRole = undefined; s.seen = {};
-        this.record(s, { type: "note", text: `${s.folder} 폴더로 옮겼어요. 다음 말부터 이 폴더에서 새 대화로 해요 (다른 창 소식은 같이 보내요).` });
-        this.broadcast({ t: "opened", paneId: s.paneId, folder: s.folder });
+        this.record(s, { type: "note", text: t("{folder} 폴더로 옮겼어요. 다음 말부터 이 폴더에서 새 대화로 해요 (다른 창 소식은 같이 보내요).", { folder: s.folder }) });
+        this.broadcast({ t: "opened", paneId: s.paneId, folder: s.folder, title: s.title });
         this.saveSoon(s);
         return;
       }
@@ -393,16 +413,16 @@ export class Sessions {
     const known = KNOWN_AGENTS.find((k) => k.id === sess.agent);
     const custom = known ? null : (await this.store?.load())?.customAgents.find((c) => c.id === sess.agent && c.link === "ACP");
     const spec = known ?? (custom ? { name: custom.name, cmd: custom.cmd, adapter: "acp" as const, args: [] as string[] } : null);
-    if (!spec) return "이 에이전트는 아직 대화로 연결할 수 없어요. (터미널 화면 연결은 나중에 해요)";
+    if (!spec) return t("이 에이전트는 아직 대화로 연결할 수 없어요. (Terminal 연결은 나중에 해요)");
     const bin = await which(spec.cmd, this.pathEnv);
-    if (!bin) return `${spec.name}를 이 컴퓨터에서 찾지 못했어요.`;
+    if (!bin) return t("{name}를 이 컴퓨터에서 찾지 못했어요.", { name: spec.name });
     const adapter = this.makeAdapter(spec.adapter);
     // 로그인: API 키면 키체인에서 꺼내 넘기고, 구독이면 셸에 남은 키를 지운다
     const keyEnv = API_KEY_ENV[sess.agent];
     let env: Record<string, string> | undefined;
     if (sess.opts.auth === "api") {
       const key = keyEnv ? await getSecret(`apikey:${sess.agent}`, this.pathEnv).catch(() => null) : null;
-      if (!key) return "API 키가 없어요. 설정 → 에이전트에서 키를 넣거나, 로그인을 \"구독 그대로\"로 바꿔 주세요.";
+      if (!key) return t("API 키가 없어요. 설정 → 에이전트에서 키를 넣거나, 로그인을 \"Subscription\"으로 바꿔 주세요.");
       env = { [keyEnv]: key };
     }
     sess.asked.clear();
@@ -430,7 +450,7 @@ export class Sessions {
     const c = classify(e.tool, e.input, s.cwd, s.realHome);
     // 검토 담당은 읽기만: 고치거나 실행하려는 질문은 묻지 않고 거절한다
     if (roleOf(this.groupOf(s.paneId), s.paneId) === "reviewer" && c.level !== "normal") {
-      this.record(s, { type: "note", text: `검토 담당이라 거절했어요: ${c.title}` });
+      this.record(s, { type: "note", text: t("Reviewer라 거절했어요: {title}", { title: c.title }) });
       s.adapter?.answerPermission(e.id, false);
       return;
     }
@@ -453,7 +473,7 @@ export class Sessions {
     const rules = await this.store.loadAllow();
     if (rules.some((r) => r.folder === s.cwd && r.key === c.ruleKey)) return;
     const [tool, what] = c.ruleKey.split(/:(.*)/s);
-    const label = tool === "Bash" ? `"${what}" 명령 실행` : tool === "Write" ? "파일 만들기" : tool === "Edit" ? "파일 고치기" : tool.startsWith("Web") ? "인터넷에서 찾아보기" : `${tool} 쓰기`;
+    const label = tool === "Bash" ? t("\"{what}\" 명령 실행", { what }) : tool === "Write" ? t("파일 만들기") : tool === "Edit" ? t("파일 고치기") : tool.startsWith("Web") ? t("인터넷에서 찾아보기") : t("{tool} 쓰기", { tool });
     rules.push({ id: randomBytes(6).toString("hex"), folder: s.cwd, key: c.ruleKey, label, added: new Date().toISOString() });
     await this.store.saveAllow(rules);
   }
@@ -495,7 +515,7 @@ export class Sessions {
   private async save(s: Session) {
     if (!this.store || this.map.get(s.paneId) !== s) return;
     await this.store.saveSession(s.paneId, {
-      paneId: s.paneId, agent: s.agent, folder: s.folder, cwd: s.cwd, realHome: s.realHome, sessionId: s.sessionId,
+      paneId: s.paneId, agent: s.agent, folder: s.folder, title: s.title, cwd: s.cwd, realHome: s.realHome, sessionId: s.sessionId,
       opts: s.opts, log: compactLog(s.log), saved: new Date().toISOString(),
     }).catch(() => { /* 저장 실패해도 대화는 계속 */ });
   }

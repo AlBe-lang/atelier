@@ -4,6 +4,7 @@
 import { basename } from "node:path";
 import { RpcProc, shortError } from "./jsonrpc.ts";
 import type { Adapter, AgentEvent, StartOptions } from "./types.ts";
+import { t } from "../i18n.ts";
 
 /** 우리 권한 방식 → ACP 모드 id 후보 (에이전트가 알려 준 모드 중 있는 것만 쓴다) */
 const MODE_IDS: Record<StartOptions["permMode"], string[]> = {
@@ -28,10 +29,10 @@ export function toClassify(tc: any): { tool: string; input: Record<string, unkno
 function toolLine(tc: any): string {
   const { tool, input } = toClassify(tc);
   const f = typeof input.file_path === "string" && input.file_path ? basename(input.file_path) : "";
-  if (tool === "Write") return `파일 쓰는 중: ${f}`;
-  if (tool === "Read") return f ? `파일 읽는 중: ${f}` : "파일 찾는 중";
-  if (tool === "Bash") return `명령 실행: ${String(input.description || input.command).slice(0, 80)}`;
-  if (tool === "WebFetch") return "인터넷에서 찾아보는 중";
+  if (tool === "Write") return t("파일 쓰는 중: {file}", { file: f });
+  if (tool === "Read") return f ? t("파일 읽는 중: {file}", { file: f }) : t("파일 찾는 중");
+  if (tool === "Bash") return t("명령 실행: {cmd}", { cmd: String(input.description || input.command).slice(0, 80) });
+  if (tool === "WebFetch") return t("인터넷에서 찾아보는 중");
   return `${String(tc?.title ?? tool).slice(0, 60)}`;
 }
 
@@ -46,7 +47,7 @@ export class AcpAdapter implements Adapter {
   private lastWasText = false;
   private plan: { t: string; s: string }[] | null = null;
   private askNo = 0;
-  private name = "에이전트";
+  private name = t("에이전트");
 
   get running(): boolean { return this.rpc.running; }
   on(l: (e: AgentEvent) => void) { this.listeners.push(l); }
@@ -54,14 +55,15 @@ export class AcpAdapter implements Adapter {
 
   start(o: StartOptions): void {
     this.name = o.displayName ?? this.name;
-    this.rpc.onSpawnError = (err) => this.emit({ type: "status", status: "error", message: `${this.name}를 실행하지 못했어요: ${err.message}` });
+    this.rpc.onSpawnError = (err) => this.emit({ type: "status", status: "error", message: t("{name}를 실행하지 못했어요: {error}", { name: this.name, error: err.message }) });
     this.rpc.onExit = (code) => this.emit(code === 0 ? { type: "status", status: "idle" }
-      : { type: "status", status: "error", message: `${this.name}가 멈췄어요 (코드 ${code}). ${this.rpc.stderr.trim().split("\n").slice(-2).join(" ")}`.trim() });
+      : { type: "status", status: "error", message: t("{name}가 멈췄어요 (코드 {code}). {detail}", { name: this.name, code: String(code), detail: this.rpc.stderr.trim().split("\n").slice(-2).join(" ") }).trim() });
     this.rpc.onNotify = (m, p) => { if (m === "session/update") this.handleUpdate(p.update ?? {}); };
     this.rpc.onRequest = (m, id, p) => this.handleRequest(m, id, p);
     this.rpc.start({ bin: o.bin, args: o.args ?? [], cwd: o.cwd, pathEnv: o.pathEnv, env: o.env, unsetEnv: o.unsetEnv, withVersion: true });
+    // i18n? 에이전트에게 보내는 말
     if (!o.resumeId && o.instructions) this.firstPrefix = `[이 화면의 공통 지시. 답할 때 따르세요]\n${o.instructions}\n\n[부탁]\n`;
-    this.ready = this.open(o).catch((e) => { this.emit({ type: "status", status: "error", message: `${this.name}와 연결하지 못했어요: ${shortError(e.message)}` }); throw e; });
+    this.ready = this.open(o).catch((e) => { this.emit({ type: "status", status: "error", message: t("{name}와 연결하지 못했어요: {error}", { name: this.name, error: shortError(e.message) }) }); throw e; });
     this.ready.catch(() => {});
     this.emit({ type: "status", status: "idle" });
   }
@@ -74,7 +76,7 @@ export class AcpAdapter implements Adapter {
       try { res = await this.rpc.call("session/load", { sessionId: o.resumeId, cwd: o.cwd, mcpServers: [] }); this.sessionId = o.resumeId; }
       finally { this.loading = false; }
     } else {
-      if (o.resumeId) this.emit({ type: "text", delta: "(이 에이전트는 지난 대화를 이어 받지 못해서 새 대화로 시작해요)\n" });
+      if (o.resumeId) this.emit({ type: "text", delta: t("(이 에이전트는 지난 대화를 이어 받지 못해서 새 대화로 시작해요)") + "\n" });
       res = await this.rpc.call("session/new", { cwd: o.cwd, mcpServers: [] });
       this.sessionId = res?.sessionId ?? null;
     }
@@ -101,10 +103,10 @@ export class AcpAdapter implements Adapter {
           this.plan = null;
         }
         if (u) this.emit({ type: "usage", input: Math.max(0, (u.inputTokens ?? 0) - (u.cachedReadTokens ?? 0)), output: u.outputTokens ?? 0, cacheWrite: u.cachedWriteTokens ?? 0, cacheRead: u.cachedReadTokens ?? 0 });
-        if (r?.stopReason === "refusal") this.emit({ type: "status", status: "error", message: `${this.name}가 이 부탁은 할 수 없다고 했어요.` });
+        if (r?.stopReason === "refusal") this.emit({ type: "status", status: "error", message: t("{name}가 이 부탁은 할 수 없다고 했어요.", { name: this.name }) });
         else this.emit({ type: "status", status: this.pending.size ? "waiting" : "done" });
       })
-      .catch((e) => this.emit({ type: "status", status: "error", message: `${this.name}에 보내지 못했어요: ${shortError(e.message)}` }));
+      .catch((e) => this.emit({ type: "status", status: "error", message: t("{name}에 보내지 못했어요: {error}", { name: this.name, error: shortError(e.message) }) }));
   }
 
   answerPermission(id: string, allow: boolean): void {
@@ -120,6 +122,7 @@ export class AcpAdapter implements Adapter {
   stop(): Promise<void> { return this.rpc.stop(); }
 
   handleRequest(method: string, rpcId: string | number, p: any) {
+    // i18n? 에이전트에게 보내는 말
     if (method !== "session/request_permission") { try { this.rpc.respondError(rpcId, "이 화면에서는 지원하지 않는 요청이에요."); } catch { /* */ } return; }
     const { tool, input } = toClassify(p.toolCall);
     const id = `acp-${++this.askNo}`;

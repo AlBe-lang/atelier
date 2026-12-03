@@ -1,20 +1,23 @@
 {
-  "name": "agentdesk",
+  "name": "dure",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "코딩 에이전트 CLI를 보기 좋은 웹 화면에서 쓰는 내 컴퓨터 전용 작업 화면",
+  "description": "여러 AI 코딩 에이전트 CLI를 한 화면에서 같이 일하게 하는 내 컴퓨터 전용 작업 화면 (두레)",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "bin": {
-    "agentdesk": "bin/agentdesk.ts"
+    "dure": "dist/bin/agentdesk.js",
+    "두레": "dist/bin/agentdesk.js"
   },
   "scripts": {
     "start": "node bin/agentdesk.ts",
     "test": "node --test \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build"
   },
   "dependencies": {
     "ws": "^8.23.0"
@@ -23,5 +26,13 @@
     "@types/node": "^24.19.2",
     "@types/ws": "^8.18.2",
     "typescript": "^5.9.3"
-  }
+  },
+  "files": [
+    "dist/",
+    "server/i18n/*.json",
+    "web/",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md"
+  ]
 }

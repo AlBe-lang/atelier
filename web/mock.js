@@ -2,12 +2,15 @@
 window.MOCK = {
   home: "~/에이전트작업",
 
+  /* 이 컴퓨터에서 찾은 편집기 (실제 버전: PATH와 /Applications에서 찾음) */
+  editors: [{ id: "vscode", name: "VS Code" }, { id: "cursor", name: "Cursor" }],
+
   /* 이 컴퓨터에서 찾은 에이전트 (실제 버전: PATH와 ACP 레지스트리에서 찾음) */
   agents: [
-    { id: "claude",   name: "Claude Code", cmd: "claude",   link: "전용 연결", color: "#b08a1e", installed: true },
-    { id: "codex",    name: "Codex",       cmd: "codex",    link: "전용 연결", color: "#1e7a5a", installed: true },
-    { id: "gemini",   name: "Gemini CLI",  cmd: "gemini",   link: "ACP",      color: "#2f5fd0", installed: true },
-    { id: "kimi",     name: "Kimi CLI",    cmd: "kimi",     link: "ACP",      color: "#b0457e", installed: true },
+    { id: "claude",   name: "Claude Code", cmd: "claude",   link: "stream-json", color: "#d08350", installed: true },
+    { id: "codex",    name: "Codex",       cmd: "codex",    link: "app-server", color: "#4f948c", installed: true },
+    { id: "gemini",   name: "Gemini CLI",  cmd: "gemini",   link: "ACP",      color: "#7b68e0", installed: true },
+    { id: "kimi",     name: "Kimi CLI",    cmd: "kimi",     link: "ACP",      color: "#c25e86", installed: true },
     { id: "opencode", name: "OpenCode",    cmd: "opencode", link: "ACP",      color: "#8a6d1f", installed: false }
   ],
 
@@ -31,9 +34,9 @@ window.MOCK = {
   <li><span>무화과 깜빠뉴</span><b>6,800원</b></li></ul></section>
   <section><h2>찾아오는 길</h2><p>정류장에서 걸어서 3분</p></section></html>`,
 
-  /* 묶음: 사용자가 고른 창끼리만 같이 일한다 */
+  /* 프로젝트: 고른 대화끼리만 같이 일한다 */
   groups: [
-    { id: "g1", name: "동네빵집 홈페이지", way: "split", maker: "p1", folder: "~/에이전트작업/동네빵집-홈페이지" }
+    { id: "g1", name: "동네빵집 홈페이지", way: "split", maker: "p1", color: "#c26877", folder: "~/에이전트작업/동네빵집-홈페이지" }
   ],
 
   panes: [
@@ -84,7 +87,7 @@ window.MOCK = {
       ]
     },
     {
-      id: "p3", updated: "13:58", agent: "gemini", folder: "~/에이전트작업/가게-메뉴-사진정리", group: null,
+      id: "p3", updated: "13:58", agent: "gemini", folder: "~/에이전트작업/가게-메뉴-사진정리", group: null, title: "메뉴 사진 이름 정리",
       status: "waiting", tokens: 2950,
       messages: [
         { who: "me", text: "사진 폴더 정리해줘. 종류별로 나누고 겹치는 건 알려줘." },
@@ -104,7 +107,7 @@ window.MOCK = {
       ]
     },
     {
-      id: "p4", updated: "11:05", agent: "kimi", folder: "~/에이전트작업/가계부-정리", group: null,
+      id: "p4", updated: "11:05", agent: "kimi", folder: "~/에이전트작업/가계부-정리", group: null, title: "가계부 월별 합계",
       status: "done", tokens: 1310,
       messages: [
         { who: "me", text: "이번 달 가계부 엑셀에서 많이 쓴 항목 알려줘." },

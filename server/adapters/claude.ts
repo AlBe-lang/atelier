@@ -1,7 +1,9 @@
 // Claude Code 어댑터 (전용 연결). 명령과 주고받는 모양은 DESIGN.md 4.1, S1에서 실제로 확인한 것.
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawnAgent, stopAgent } from "../proc.ts";
 import { basename } from "node:path";
 import type { Adapter, AgentEvent, StartOptions } from "./types.ts";
+import { t } from "../i18n.ts";
 
 const PERM_FLAG: Record<StartOptions["permMode"], string | null> = {
   ask: "manual", edits: "acceptEdits", auto: "auto", plan: "plan", machine: null,
@@ -22,18 +24,19 @@ export function claudeArgs(o: StartOptions): string[] {
 }
 
 /** 도구 사용을 쉬운 말 한 줄로 */
+// 도구 진행 글 (화면에 보임). groups.ts changedFiles는 글이 아니라 도구 종류(name)로 판단한다
 export function toolSummary(name: string, input: Record<string, unknown>): { summary: string; file?: string } {
   const file = typeof input.file_path === "string" ? input.file_path : typeof input.path === "string" ? input.path : undefined;
   const short = file ? basename(file) : "";
   switch (name) {
-    case "Read": return { summary: `파일 읽는 중: ${short}`, file };
-    case "Write": return { summary: `파일 쓰는 중: ${short}`, file };
-    case "Edit": case "MultiEdit": return { summary: `파일 고치는 중: ${short}`, file };
-    case "Bash": return { summary: `명령 실행: ${String(input.description ?? input.command ?? "").slice(0, 80)}` };
-    case "Glob": case "Grep": return { summary: "파일 찾는 중" };
-    case "WebFetch": case "WebSearch": return { summary: "인터넷에서 찾아보는 중" };
-    case "TodoWrite": return { summary: "할 일 정리하는 중" };
-    default: return { summary: `${name} 쓰는 중` };
+    case "Read": return { summary: t("파일 읽는 중: {file}", { file: short }), file };
+    case "Write": return { summary: t("파일 쓰는 중: {file}", { file: short }), file };
+    case "Edit": case "MultiEdit": return { summary: t("파일 고치는 중: {file}", { file: short }), file };
+    case "Bash": return { summary: t("명령 실행: {cmd}", { cmd: String(input.description ?? input.command ?? "").slice(0, 80) }) };
+    case "Glob": case "Grep": return { summary: t("파일 찾는 중") };
+    case "WebFetch": case "WebSearch": return { summary: t("인터넷에서 찾아보는 중") };
+    case "TodoWrite": return { summary: t("할 일 정리하는 중") };
+    default: return { summary: t("{tool} 쓰는 중", { tool: name }) };
   }
 }
 
@@ -52,23 +55,23 @@ export class ClaudeAdapter implements Adapter {
   start(o: StartOptions): void {
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: o.pathEnv, ...(o.env ?? {}) };
     for (const k of o.unsetEnv ?? []) delete env[k];
-    const p = spawn(o.bin, claudeArgs(o), { cwd: o.cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+    const p = spawnAgent(o.bin, claudeArgs(o), { cwd: o.cwd, env, stdio: ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
     this.proc = p;
     p.stdout.setEncoding("utf8");
     p.stdout.on("data", (d: string) => this.onData(d));
     p.stderr.setEncoding("utf8");
     p.stderr.on("data", (d: string) => { this.stderr = (this.stderr + d).slice(-4000); });
-    p.on("error", (err) => this.emit({ type: "status", status: "error", message: `Claude를 실행하지 못했어요: ${err.message}` }));
+    p.on("error", (err) => this.emit({ type: "status", status: "error", message: t("Claude를 실행하지 못했어요: {error}", { error: err.message }) }));
     p.on("exit", (code) => {
       if (this.stopping) return;
-      if (code !== 0) this.emit({ type: "status", status: "error", message: `Claude가 멈췄어요 (코드 ${code}). ${this.stderr.trim().split("\n").slice(-2).join(" ")}`.trim() });
+      if (code !== 0) this.emit({ type: "status", status: "error", message: t("Claude가 멈췄어요 (코드 {code}). {detail}", { code: String(code), detail: this.stderr.trim().split("\n").slice(-2).join(" ") }).trim() });
       else this.emit({ type: "status", status: "idle" });
     });
     this.emit({ type: "status", status: "idle" });
   }
 
   private write(obj: unknown) {
-    if (!this.running) { this.emit({ type: "status", status: "error", message: "Claude가 꺼져 있어요. 창을 다시 열어 주세요." }); return; }
+    if (!this.running) { this.emit({ type: "status", status: "error", message: t("Claude가 꺼져 있어요. 창을 다시 열어 주세요.") }); return; }
     this.proc!.stdin.write(JSON.stringify(obj) + "\n");
   }
 
@@ -83,6 +86,7 @@ export class ClaudeAdapter implements Adapter {
     this.pending.delete(id);
     const response = allow
       ? { behavior: "allow", updatedInput: input }
+      // i18n? 에이전트에게 보내는 말 (거부 이유)
       : { behavior: "deny", message: message ?? "사용자가 거부했어요. 그 일은 하지 말고, 다른 방법이 필요하면 먼저 물어보세요." };
     this.write({ type: "control_response", response: { subtype: "success", request_id: id, response } });
     this.emit({ type: "permission-done", id, allow });
@@ -94,7 +98,7 @@ export class ClaudeAdapter implements Adapter {
     this.stopping = true;
     const p = this.proc;
     await new Promise<void>((done) => {
-      const t = setTimeout(() => { p.kill("SIGTERM"); }, 2000);
+      const t = setTimeout(() => { stopAgent(p); }, 2000);
       p.once("exit", () => { clearTimeout(t); done(); });
       p.stdin.end();
     });
@@ -144,7 +148,7 @@ export class ClaudeAdapter implements Adapter {
         this.emit({ type: "usage", input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0 });
         if (msg.session_id) this.emit({ type: "session", id: msg.session_id });
         this.emit(msg.is_error || (msg.subtype && msg.subtype !== "success")
-          ? { type: "status", status: "error", message: String(msg.result ?? "Claude가 일을 끝내지 못했어요.") }
+          ? { type: "status", status: "error", message: String(msg.result ?? t("Claude가 일을 끝내지 못했어요.")) }
           : { type: "status", status: this.pending.size ? "waiting" : "done" });
         return;
       }

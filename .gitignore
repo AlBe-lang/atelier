@@ -3,3 +3,6 @@ node_modules/
 .taste-skill/
 docs/보고서/
 test/fixtures/
+dist/
+*.tgz
+*.vsix

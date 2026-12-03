@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>두레 알림 형식 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="msg.css">
+<style>
+  :root { --ink: #3e3753; --muted: #6b6480; --bg: #f4f2fa; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: Pretendard, system-ui, sans-serif; word-break: keep-all; }
+  .wrap { width: min(1280px, calc(100% - 40px)); margin: 0 auto; padding: 48px 0 80px; }
+  h1 { font-size: 34px; margin: 0 0 10px; }
+  h2 { font-size: 24px; margin: 56px 0 8px; }
+  .lead { color: var(--muted); font-size: 17px; line-height: 1.6; margin: 0 0 8px; max-width: 54em; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; }
+  .grid > div { height: 560px; }
+  .cap { font-size: 14px; color: var(--muted); margin: 8px 0 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15px; background: #fff; border-radius: 14px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 14px; vertical-align: top; border-bottom: 1px solid #ece9f4; line-height: 1.55; }
+  th { background: #e9e5f6; font-weight: 700; }
+  code { background: #ece9f4; padding: 1px 6px; border-radius: 5px; font-size: .92em; }
+  .note { background: #fff; border-radius: 14px; padding: 18px 22px; margin-top: 16px; line-height: 1.7; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .grid > div { height: auto; } table { display: block; overflow-x: auto; } th, td { min-width: 120px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>두레 알림 형식 시안</h1>
+<p class="lead">메신저마다 같은 내용을 그 메신저가 가장 잘 보여 주는 모양으로 보냅니다. 세 가지 알림(<b>확인 필요 · 끝남 · 문제</b>)의 문구와 항목은 네 메신저가 같고, 모양만 다릅니다. 기본은 지금처럼 <b>대화 내용 없이 사실만</b> 보냅니다.</p>
+
+<h2>1. 네 메신저에서 보이는 모습</h2>
+<div class="grid">
+  <!-- Slack: Incoming Webhook + Block Kit -->
+  <div class="mx mx-slack">
+    <div class="mx-slack__teams"><i class="on"></i><i></i><i></i></div>
+    <div class="mx-slack__side">
+      <p class="mx-slack__team">내 작업실<small>나</small></p>
+      <p class="mx-slack__h">채널</p>
+      <p class="mx-slack__ch">general</p>
+      <p class="mx-slack__ch on">두레-알림</p>
+      <p class="mx-slack__ch">random</p>
+    </div>
+    <div class="mx-slack__main">
+      <p class="mx-slack__top">두레-알림</p>
+      <div class="mx-slack__msgs">
+        <div class="mx-slack__msg"><span class="mx-ava"></span><div>
+          <p class="mx-slack__who">두레<em>앱</em><time>오후 2:32</time></p>
+          <div class="mx-blk">
+            <p class="mx-blk__head">🟠 확인이 필요해요</p>
+            <p><b>동네빵집-홈페이지</b>의 <b>Claude Code</b>가 허용을 기다려요.</p>
+            <div class="mx-blk__div"></div><div class="mx-blk__fields"><p><b>단계</b><code>주의</code></p><p><b>요청</b><code>부품 설치</code></p></div>
+            <div class="mx-blk__btns"><span class="pri">두레에서 열기</span></div>
+          </div>
+        </div></div>
+        <div class="mx-slack__msg"><span class="mx-ava"></span><div>
+          <p class="mx-slack__who">두레<em>앱</em><time>오후 2:41</time></p>
+          <div class="mx-blk">
+            <p class="mx-blk__head">✅ 일을 끝냈어요</p>
+            <p><b>동네빵집-홈페이지</b>의 <b>Codex</b>가 검토를 마쳤어요.</p>
+            <div class="mx-blk__div"></div><div class="mx-blk__fields"><p><b>걸린 시간</b><code>4분 12초</code></p><p><b>바뀐 파일</b><code>2개</code></p></div>
+            <div class="mx-blk__btns"><span class="pri">두레에서 열기</span><span>미리보기</span></div>
+            <p class="mx-blk__ctx">두레 · 대화 내용은 보내지 않아요</p>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Discord: Webhook + Embed -->
+  <div class="mx mx-discord">
+    <div class="mx-discord__servers"><i></i><i class="on"></i><i></i></div>
+    <div class="mx-discord__side">
+      <p class="mx-discord__server">내 작업실</p>
+      <p class="mx-discord__h">채팅 채널</p>
+      <p class="mx-discord__ch">일반</p>
+      <p class="mx-discord__ch on">두레-알림</p>
+    </div>
+    <div class="mx-discord__main">
+      <p class="mx-discord__top">두레-알림</p>
+      <div class="mx-discord__msgs">
+        <div class="mx-discord__msg"><span class="mx-ava"></span><div>
+          <p class="mx-discord__who">두레<em>앱</em><time>오늘 오후 2:32</time></p>
+          <div class="mx-embed" style="--c:#e0874a">
+            <p class="mx-embed__title">🟠 확인이 필요해요</p>
+            <p><b>동네빵집-홈페이지</b>의 <b>Claude Code</b>가 허용을 기다려요.</p>
+            <div class="mx-embed__fields"><p><b>단계</b>주의</p><p><b>요청</b>부품 설치</p></div>
+            <p class="mx-embed__link">두레에서 열기 ↗</p>
+            <p class="mx-embed__foot">두레 · 대화 내용은 보내지 않아요</p>
+          </div>
+        </div></div>
+        <div class="mx-discord__msg"><span class="mx-ava"></span><div>
+          <p class="mx-discord__who">두레<em>앱</em><time>오늘 오후 2:55</time></p>
+          <div class="mx-embed" style="--c:#c2415b">
+            <p class="mx-embed__title">⚠️ 문제가 생겼어요</p>
+            <p><b>가계부-월별-합계</b>의 <b>Kimi CLI</b>가 멈췄어요.</p>
+            <div class="mx-embed__fields"><p><b>이유</b>로그인이 풀렸어요</p><p><b>할 일</b>설정 → 에이전트에서 다시 로그인</p></div>
+            <p class="mx-embed__foot">두레</p>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Telegram: Bot sendMessage(HTML) + inline keyboard -->
+  <div class="mx mx-tg">
+    <div class="mx-tg__top"><span class="mx-ava"></span><div><b>두레</b><small>봇</small></div></div>
+    <div class="mx-tg__msgs">
+      <div class="mx-tg__msg"><b>🟠 확인이 필요해요</b><br><b>동네빵집-홈페이지</b>의 <b>Claude Code</b>가 허용을 기다려요.<br>단계: 주의 · 요청: 부품 설치<time>14:32</time></div>
+      <div class="mx-tg__kb"><span>허용</span><span>거부</span><span class="wide">두레에서 열기</span></div>
+      <div class="mx-tg__msg"><b>✅ 일을 끝냈어요</b><br><b>동네빵집-홈페이지</b>의 <b>Codex</b>가 검토를 마쳤어요.<br>걸린 시간 4분 12초 · 바뀐 파일 2개<time>14:41</time></div>
+    </div>
+  </div>
+
+  <!-- KakaoTalk: 나에게 보내기 (기본 템플릿 text + 버튼) -->
+  <div class="mx mx-kakao">
+    <p class="mx-kakao__top">나와의 채팅</p>
+    <div class="mx-kakao__msgs">
+      <div class="mx-kakao__msg"><time>오후 2:32</time><div class="mx-kakao__card"><p class="t">🟠 확인이 필요해요</p><p class="b">동네빵집-홈페이지의 Claude Code가 허용을 기다려요.</p><ul class="items"><li><span>단계</span><b>주의</b></li><li><span>요청</span><b>부품 설치</b></li></ul><p class="btn">두레에서 열기</p></div></div>
+      <div class="mx-kakao__msg"><time>오후 2:41</time><div class="mx-kakao__card"><p class="t">✅ 일을 끝냈어요</p><p class="b">동네빵집-홈페이지의 Codex가 검토를 마쳤어요.</p><ul class="items"><li><span>걸린 시간</span><b>4분 12초</b></li><li><span>바뀐 파일</span><b>2개</b></li></ul><p class="btn">두레에서 열기</p></div></div>
+    </div>
+  </div>
+</div>
+<p class="cap">위: Slack · Discord / 아래: Telegram · 카카오톡. Telegram의 허용 · 거부 단추는 아래 3번의 "제안"입니다.</p>
+
+<h2>2. 세 가지 알림의 공통 내용</h2>
+<table>
+  <thead><tr><th>알림</th><th>제목</th><th>한 줄</th><th>항목</th><th>단추</th></tr></thead>
+  <tbody>
+    <tr><td>확인 필요</td><td>🟠 확인이 필요해요</td><td>{프로젝트}의 {에이전트}가 허용을 기다려요.</td><td>단계(위험 · 주의 · 보통), 요청 종류(파일 고치기 · 부품 설치 · 명령 실행 · 지우기 …)</td><td>두레에서 열기</td></tr>
+    <tr><td>끝남</td><td>✅ 일을 끝냈어요</td><td>{프로젝트}의 {에이전트}가 {일}을 마쳤어요.</td><td>걸린 시간, 바뀐 파일 수</td><td>두레에서 열기, 미리보기(있을 때)</td></tr>
+    <tr><td>문제</td><td>⚠️ 문제가 생겼어요</td><td>{프로젝트}의 {에이전트}가 멈췄어요.</td><td>이유(로그인 풀림 · 상한 도달 · 실행 실패 …), 할 일</td><td>두레에서 열기</td></tr>
+  </tbody>
+</table>
+<div class="note">
+  <b>보내지 않는 것:</b> 대화 내용, 실제 명령 전문, 파일 이름과 내용. "요청 종류"는 두레가 이미 나누는 분류 이름만 보냅니다.<br>
+  <b>선택:</b> 설정에서 "한 줄 요약 같이 보내기"를 켜면 에이전트가 마지막에 쓴 한 줄 요약을 덧붙입니다(기본 꺼짐).<br>
+  <b>언어:</b> 앱에서 고른 언어(한국어 · English · 日本語 · 简体中文)로 보냅니다.<br>
+  <b>묶음:</b> 같은 대화에서 1분 안에 같은 알림이 또 오면 하나로 합쳐 보냅니다(알림 폭탄 방지).
+</div>
+
+<h2>3. 메신저별 보내는 방법</h2>
+<table>
+  <thead><tr><th>메신저</th><th>연결</th><th>모양</th><th>단추</th><th>확인할 것</th></tr></thead>
+  <tbody>
+    <tr><td>Slack</td><td>Incoming Webhook (지금과 같음)</td><td>Block Kit: <code>header</code> · <code>divider</code> · <code>section</code>(fields: 이름은 굵게, 값은 인라인 코드) · <code>actions</code> · <code>context</code>, 알림 미리보기용 <code>text</code></td><td>링크 단추(두레에서 열기)</td><td>링크 단추만 쓰면 Slack 앱에 받는 주소를 따로 만들 필요 없음</td></tr>
+    <tr><td>Discord</td><td>Webhook (지금과 같음)</td><td>Embed: 색 막대(확인 필요 복숭아 · 끝남 초록 · 문제 빨강), <code>title</code> · <code>description</code> · <code>fields</code> · <code>footer</code></td><td>일반 Webhook은 단추를 못 넣어서 Embed 안 링크</td><td>username "두레", 아이콘은 공개된 로고 주소가 필요</td></tr>
+    <tr><td>Telegram</td><td>봇 토큰 (지금과 같음)</td><td><code>sendMessage</code> + <code>parse_mode: HTML</code>, 굵은 제목</td><td>inline keyboard. <b>제안: 허용 · 거부 단추</b> (두레가 봇의 답을 받아 처리)</td><td>127.0.0.1 주소를 단추 링크로 받는지 확인 필요. 허용 단추는 보안 설계(위험 단계는 막기) 뒤에</td></tr>
+    <tr><td>카카오톡</td><td>나에게 보내기 (지금과 같음)</td><td>기본 템플릿 <code>feed</code>: 제목 · 설명 + <code>item_content</code>(이름 왼쪽 · 값 오른쪽 줄) + 버튼 "두레에서 열기"</td><td>링크 1개</td><td>링크 주소를 카카오 앱 설정의 사이트 도메인에 등록해야 함</td></tr>
+  </tbody>
+</table>
+<div class="note"><b>지금 앱:</b> 네 메신저 모두 한 줄 글(<code>[두레] … 폴더의 … 가 일을 끝냈어요.</code>)만 보냅니다(server/notify.ts). 이 시안은 그것을 메신저별 모양으로 바꾸자는 제안입니다.</div>
+</div>
+</body>
+</html>

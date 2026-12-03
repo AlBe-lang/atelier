@@ -25,7 +25,8 @@ export class Store {
   constructor(dir: string, homeDir: string) { this.dir = dir; this.homeDir = homeDir; }
 
   get file(): string { return join(this.dir, "config.json"); }
-  defaults(): Config { return { workRoot: join(this.homeDir, "에이전트작업"), customAgents: [] }; }
+  rootName = "에이전트작업";   // 기본 작업 폴더 이름 (한국어가 아니면 "Dure", main.ts가 정함)
+  defaults(): Config { return { workRoot: join(this.homeDir, this.rootName), customAgents: [] }; }
 
   async load(): Promise<Config> {
     const d = this.defaults();
@@ -118,4 +119,10 @@ export class Store {
     await writeFile(tmp, JSON.stringify(c, null, 2), { mode: 0o600 });
     await rename(tmp, this.file);   // 쓰다가 꺼져도 반쯤 쓴 파일이 남지 않게
   }
+}
+
+/** 기본 작업 폴더 이름: 한국어면 "에이전트작업", 아니면 "Dure" (lang ""는 컴퓨터 언어를 따름) */
+export function rootNameFor(lang: unknown, sysLocale = Intl.DateTimeFormat().resolvedOptions().locale || process.env.LANG || ""): string {
+  const l = typeof lang === "string" && lang ? lang : sysLocale;
+  return /^ko/i.test(l) ? "에이전트작업" : "Dure";
 }

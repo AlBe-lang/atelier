@@ -10,14 +10,16 @@ import { startServer, type Running } from "../server/main.ts";
 import { cleanGroups, digest, digestLine, parseReview, reviewRequest } from "../server/groups.ts";
 
 describe("묶음 계산", () => {
-  test("묶음 검사: 없는 창 빼기, 한 창은 한 묶음, 두 창 이상", () => {
+  test("프로젝트 검사: 없는 창 빼기, 한 창은 한 프로젝트, 한 창 이상, 색은 #rrggbb만", () => {
     const g = cleanGroups([
-      { id: "g1", name: "가", way: "split", maker: "x", members: ["a", "b", "zz"] },
-      { id: "g2", way: "weird", members: ["b", "c"] },
+      { id: "g1", name: "가", way: "split", maker: "x", members: ["a", "b", "zz"], color: "#4A9EED" },
+      { id: "g2", way: "weird", members: ["b", "c"], color: "red;background:url(x)" },
       { id: "../", members: ["c", "d"] },
+      { id: "g3", members: ["zz"] },
     ], new Set(["a", "b", "c", "d"]));
-    assert.equal(g.length, 1);
-    assert.deepEqual(g[0], { id: "g1", name: "가", way: "split", maker: "a", members: ["a", "b"], auto: true });
+    assert.equal(g.length, 2);
+    assert.deepEqual(g[0], { id: "g1", name: "가", way: "split", maker: "a", members: ["a", "b"], auto: true, color: "#4a9eed" });
+    assert.deepEqual(g[1], { id: "g2", name: "프로젝트", way: "split", maker: "c", members: ["c"], auto: true, color: "" }, "대화 하나짜리도 남고, 이상한 색은 버린다");
   });
   test("검토 명세 읽기", () => {
     assert.deepEqual(parseReview('좋아요\n```agentdesk-review\n{"ok": true, "fixes": []}\n```'), { ok: true, fixes: [] });
@@ -69,10 +71,20 @@ describe("서버 묶음 흐름 (가짜 Claude 만들기 + 가짜 Codex 검토)",
     assert.equal(statSync(join(data, "groups.json")).mode & 0o777, 0o600);
   });
 
+  test("대화 이름: 열 때 받고(줄바꿈·앞뒤 공백 정리, 60자), 바꾸면 모두에게 알리고, 다시 붙으면 그대로", async () => {
+    c.send({ t: "title", paneId: "mk", title: "  메뉴판\n만들기 " + "가".repeat(80) });
+    const o = await c.until((m) => m.t === "opened" && m.paneId === "mk" && m.title);
+    assert.equal(o.title, ("메뉴판 만들기 " + "가".repeat(80)).slice(0, 60));
+    c.send({ t: "attach" });
+    const snap = await c.until((m) => m.t === "snapshot");
+    assert.equal(snap.sessions.find((x: any) => x.paneId === "mk").title, o.title);
+    assert.equal(snap.sessions.find((x: any) => x.paneId === "rv").title, "");
+  });
+
   test("검토 담당은 읽기 전용으로 다시 실행되고, 고치려는 일은 묻지 않고 거절한다", async () => {
-    await c.until((m) => m.paneId === "rv" && m.e?.type === "note" && /검토만/.test(m.e.text));
+    await c.until((m) => m.paneId === "rv" && m.e?.type === "note" && /이제 Reviewer/.test(m.e.text));
     c.send({ t: "send", paneId: "rv", text: "dist 지워 줘" });
-    await c.until((m) => m.paneId === "rv" && m.e?.type === "note" && /검토 담당이라 거절/.test(m.e.text));
+    await c.until((m) => m.paneId === "rv" && m.e?.type === "note" && /Reviewer라 거절/.test(m.e.text));
     await c.until((m) => m.paneId === "rv" && m.e?.status === "done");
     const starts = rpcs().filter((r) => r.method === "thread/start" || r.method === "thread/resume");
     const last = starts.at(-1)!.params;
@@ -141,9 +153,10 @@ describe("서버 묶음 흐름 (가짜 Claude 만들기 + 가짜 Codex 검토)",
     await c.until((m) => m.paneId === "a2" && m.e?.type === "note" && /옮겼어요/.test(m.e.text));
   });
 
-  test("창을 닫으면 묶음에서 빠지고, 혼자 남으면 묶음이 없어진다", async () => {
+  test("창을 닫으면 프로젝트에서 빠지고, 하나만 남아도 프로젝트는 남는다 (같이 일하기는 꺼짐)", async () => {
     c.send({ t: "close", paneId: "mk" });
-    await c.until((m) => m.t === "groups" && !m.groups.some((g: any) => g.id === "g1"));
+    const m = await c.until((m) => m.t === "groups" && m.groups.some((g: any) => g.id === "g1" && g.members.length === 1));
+    assert.ok(!Object.keys(m.runs).includes("g1"), "주고받기 상태는 지운다");
     c.ws.close();
   });
 });

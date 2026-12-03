@@ -2,6 +2,7 @@
 import { basename } from "node:path";
 import { RpcProc, shortError } from "./jsonrpc.ts";
 import type { Adapter, AgentEvent, StartOptions } from "./types.ts";
+import { t } from "../i18n.ts";
 
 /** 권한 방식 → Codex 승인 정책 + 샌드박스 (12.4, S2 확인). machine이면 둘 다 주지 않는다 */
 export const CODEX_PERM: Record<StartOptions["permMode"], { approvalPolicy: string; sandbox: string } | null> = {
@@ -39,13 +40,13 @@ export class CodexAdapter implements Adapter {
   private emit(e: AgentEvent) { for (const l of this.listeners) l(e); }
 
   start(o: StartOptions): void {
-    this.rpc.onSpawnError = (err) => this.emit({ type: "status", status: "error", message: `Codex를 실행하지 못했어요: ${err.message}` });
+    this.rpc.onSpawnError = (err) => this.emit({ type: "status", status: "error", message: t("Codex를 실행하지 못했어요: {error}", { error: err.message }) });
     this.rpc.onExit = (code) => this.emit(code === 0 ? { type: "status", status: "idle" }
-      : { type: "status", status: "error", message: `Codex가 멈췄어요 (코드 ${code}). ${this.rpc.stderr.trim().split("\n").slice(-2).join(" ")}`.trim() });
+      : { type: "status", status: "error", message: t("Codex가 멈췄어요 (코드 {code}). {detail}", { code: String(code), detail: this.rpc.stderr.trim().split("\n").slice(-2).join(" ") }).trim() });
     this.rpc.onNotify = (m, p) => this.handleNotify(m, p);
     this.rpc.onRequest = (m, id, p) => this.handleRequest(m, id, p);
     this.rpc.start({ bin: o.bin, args: ["app-server"], cwd: o.cwd, pathEnv: o.pathEnv, env: o.env, unsetEnv: o.unsetEnv, withVersion: false });
-    this.ready = this.open(o).catch((e) => { this.emit({ type: "status", status: "error", message: `Codex와 연결하지 못했어요: ${shortError(e.message)}` }); throw e; });
+    this.ready = this.open(o).catch((e) => { this.emit({ type: "status", status: "error", message: t("Codex와 연결하지 못했어요: {error}", { error: shortError(e.message) }) }); throw e; });
     this.ready.catch(() => {});
     this.emit({ type: "status", status: "idle" });
   }
@@ -82,7 +83,7 @@ export class CodexAdapter implements Adapter {
   send(text: string): void {
     this.emit({ type: "status", status: "working" });
     this.ready.then(() => this.rpc.call("turn/start", { threadId: this.threadId, input: [{ type: "text", text }] }))
-      .catch((e) => this.emit({ type: "status", status: "error", message: `Codex에 보내지 못했어요: ${shortError(e.message)}` }));
+      .catch((e) => this.emit({ type: "status", status: "error", message: t("Codex에 보내지 못했어요: {error}", { error: shortError(e.message) }) }));
   }
 
   answerPermission(id: string, allow: boolean): void {
@@ -108,6 +109,7 @@ export class CodexAdapter implements Adapter {
       const file = ch?.path ?? (p.grantRoot ? String(p.grantRoot) : "");
       ask = { method, tool: ch?.kind?.type === "add" ? "Write" : "Edit", input: { file_path: file, description: p.reason ?? "" } };
     }
+    // i18n? 에이전트에게 보내는 말
     if (!ask) { try { this.rpc.respondError(rpcId, "이 화면에서는 지원하지 않는 요청이에요."); } catch { /* */ } return; }
     const id = `cx-${++this.askNo}`;
     this.pending.set(id, { rpcId, ask });
@@ -123,9 +125,9 @@ export class CodexAdapter implements Adapter {
         const it = p.item ?? {};
         if (it.id) this.items.set(it.id, it);
         if (it.type === "agentMessage") this.emit({ type: "message-start" });
-        else if (it.type === "commandExecution") this.emit({ type: "tool", name: "Bash", summary: `명령 실행: ${unwrapShell(String(it.command ?? "")).slice(0, 80)}` });
-        else if (it.type === "fileChange") { const f = it.changes?.[0]?.path; this.emit({ type: "tool", name: "Edit", summary: `파일 고치는 중: ${f ? basename(f) : ""}`, file: f }); }
-        else if (it.type === "webSearch") this.emit({ type: "tool", name: "WebSearch", summary: "인터넷에서 찾아보는 중" });
+        else if (it.type === "commandExecution") this.emit({ type: "tool", name: "Bash", summary: t("명령 실행: {cmd}", { cmd: unwrapShell(String(it.command ?? "")).slice(0, 80) }) });
+        else if (it.type === "fileChange") { const f = it.changes?.[0]?.path; this.emit({ type: "tool", name: "Edit", summary: t("파일 고치는 중: {file}", { file: f ? basename(f) : "" }), file: f }); }
+        else if (it.type === "webSearch") this.emit({ type: "tool", name: "WebSearch", summary: t("인터넷에서 찾아보는 중") });
         return;
       }
       case "item/agentMessage/delta": if (p.delta) this.emit({ type: "text", delta: String(p.delta) }); return;
@@ -136,8 +138,8 @@ export class CodexAdapter implements Adapter {
         return;
       }
       case "turn/completed": {
-        const t = p.turn ?? {};
-        if (t.status === "failed") this.emit({ type: "status", status: "error", message: `Codex가 일을 끝내지 못했어요: ${shortError(String(t.error?.message ?? ""))}` });
+        const turn = p.turn ?? {};
+        if (turn.status === "failed") this.emit({ type: "status", status: "error", message: t("Codex가 일을 끝내지 못했어요: {error}", { error: shortError(String(turn.error?.message ?? "")) }) });
         else this.emit({ type: "status", status: this.pending.size ? "waiting" : "done" });
         this.items.clear();
         return;

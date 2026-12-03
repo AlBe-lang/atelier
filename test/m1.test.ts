@@ -98,6 +98,7 @@ describe("API", () => {
   before(async () => {
     const web = mkdtempSync(join(tmpdir(), "agentdesk-web-"));
     writeFileSync(join(web, "index.html"), "ok");
+    mkdirSync(dataDir, { recursive: true }); writeFileSync(join(dataDir, "settings.json"), JSON.stringify({ lang: "ko" }));   // 컴퓨터 언어와 상관없이 "에이전트작업"
     run = await startServer({ port: 0, token: TOKEN, webDir: web, homeDir: home, dataDir, pathEnv: bin });
   });
   after(async () => { await run.close(); });

@@ -51,7 +51,7 @@ describe("모양 확인", () => {
     assert.ok(!allowedUrl("http://api.telegram.org/x"));
   });
   test("보내는 글은 사실만", () => {
-    assert.equal(messageFor("done", "Codex", "~/에이전트작업/빵집"), "[아틀리에] 빵집 폴더의 Codex가 일을 끝냈어요.");
+    assert.equal(messageFor("done", "Codex", "~/에이전트작업/빵집"), "[두레] 빵집 폴더의 Codex가 일을 끝냈어요.");
   });
 });
 
@@ -117,7 +117,7 @@ describe("서버", () => {
     assert.equal(news.length, 2, "디스코드·텔레그램");
     for (const n of news) {
       const text = n.body.content ?? n.body.text;
-      assert.equal(text, "[아틀리에] 빵집 폴더의 Claude Code가 일을 끝냈어요.");
+      assert.equal(text, "[두레] 빵집 폴더의 Claude Code가 일을 끝냈어요.");
       assert.ok(!JSON.stringify(n.body).includes("비밀 메뉴"), "대화 내용은 안 보냄");
     }
     await call("PUT", "/api/settings", { settings: { notifyDone: false } });

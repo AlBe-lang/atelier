@@ -2,18 +2,21 @@
 // 셸을 거치지 않고(execFile) 실행하고, 5초 안에 답이 없으면 버전 없이 넘어간다.
 import { execFile } from "node:child_process";
 import { access, constants, stat } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
+import { candidates, pathDelimiter, resolveLaunch } from "../proc.ts";
 
 export interface Found { installed: boolean; path: string | null; version: string | null }
 
-export async function which(cmd: string, pathEnv: string): Promise<string | null> {
-  for (const dir of pathEnv.split(delimiter)) {
+export async function which(cmd: string, pathEnv: string, platform: NodeJS.Platform = process.platform): Promise<string | null> {
+  for (const dir of pathEnv.split(pathDelimiter(platform))) {
     if (!dir) continue;
-    const p = join(dir, cmd);
-    try {
-      await access(p, constants.X_OK);
-      if ((await stat(p)).isFile()) return p;
-    } catch { /* 이 폴더엔 없음 */ }
+    for (const name of candidates(cmd, platform)) {   // 윈도우: claude.exe · claude.cmd …
+      const p = join(dir, name);
+      try {
+        await access(p, platform === "win32" ? constants.F_OK : constants.X_OK);
+        if ((await stat(p)).isFile()) return p;
+      } catch { /* 이 폴더엔 없음 */ }
+    }
   }
   return null;
 }
@@ -25,7 +28,9 @@ export function parseVersion(out: string): string | null {
 
 export function readVersion(path: string, pathEnv: string, timeoutMs = 5000): Promise<string | null> {
   return new Promise((done) => {
-    execFile(path, ["--version"], { timeout: timeoutMs, env: { ...process.env, PATH: pathEnv }, maxBuffer: 64 * 1024 },
+    let l;
+    try { l = resolveLaunch(path, ["--version"]); } catch { return done(null); }
+    execFile(l.cmd, l.args, { timeout: timeoutMs, env: { ...process.env, PATH: pathEnv }, maxBuffer: 64 * 1024, windowsHide: true, ...(l.verbatim ? { windowsVerbatimArguments: true } : {}) },
       (err, stdout, stderr) => done(err && !stdout ? null : parseVersion(`${stdout}\n${stderr}`)));
   });
 }

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildInstructions } from "../../server/blocks.ts";
 
-const cwd = mkdtempSync(join(tmpdir(), "atelier-tokens-"));
+const cwd = mkdtempSync(join(tmpdir(), "dure-tokens-"));
 const PROMPTS = [
   "동네 빵집 홈페이지를 처음 만들려면 어떤 순서로 하면 돼?",
   "웹사이트를 무료로 올릴 수 있는 방법 세 가지를 비교해 줘.",
