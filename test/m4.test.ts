@@ -119,6 +119,6 @@ describe("API와 세션", () => {
     await call("DELETE", "/api/secrets/apikey:claude");
     const r = await openAndAsk("k3", "api");
     assert.equal(r.t, "error"); assert.match(r.message, /API 키가 없어요/);
-    assert.ok(existsSync(vault));
+    if (!WIN) assert.ok(existsSync(vault));   // 맥: 가짜 키체인을 거쳤다
   });
 });

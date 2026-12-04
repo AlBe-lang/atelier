@@ -1,9 +1,10 @@
 // N4: 메신저 알림 (텔레그램·디스코드·슬랙). 진짜 키체인·진짜 메신저는 건드리지 않는다:
 // 가짜 `security`(임시 파일)와 가짜 fetch(요청만 기록)로 시험한다.
+import { getSecret, setSecret } from "../server/secrets.ts";
 import { fakeNode, pathWith, WIN } from "./helpers/fake.ts";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
@@ -27,6 +28,13 @@ process.exit(1);
 chmodSync(join(bin, "security"), 0o755);
 fakeNode(bin, "claude", join(import.meta.dirname, "fake-agents", "fake-claude.ts"));
 const PATHENV = pathWith(bin);
+// 저장된 비밀 값 전부 (맥: 가짜 키체인 파일, 윈도우: 임시 폴더의 DPAPI 파일을 풀어서)
+const stored = async () => {
+  if (!WIN) return existsSync(vault) ? readFileSync(vault, "utf8") : "";
+  const dir = process.env.AGENTDESK_SECRETS_DIR!;
+  if (!existsSync(dir)) return "";
+  return (await Promise.all(readdirSync(dir).map((f) => getSecret(f.replace(/\.dpapi$/, "").replace("__", ":"), PATHENV)))).join("\n");
+};
 if (WIN) process.env.AGENTDESK_SECRETS_DIR = join(root, "secrets");   // 윈도우는 진짜 DPAPI로 임시 폴더에만 저장
 const TG = "123456789:AAH" + "x".repeat(32);
 const TSDNS = "my-mac.tail-test.ts.net";
@@ -185,12 +193,12 @@ describe("서버", () => {
     assert.equal(memo.headers.authorization, "Bearer acc-1");
     assert.match(JSON.parse(memo.body.template_object).text, /시험으로 보낸 알림/);
     // 만료 → 리프레시 토큰으로 갱신 후 보냄
-    const v = JSON.parse(readFileSync(vault, "utf8")); v["agentdesk/msg:kakao-exp"] = "0"; writeFileSync(vault, JSON.stringify(v));
+    await setSecret("msg:kakao-exp", "0", PATHENV);   // 만료된 것처럼
     await call("POST", "/api/notify/kakao/test");
     assert.ok(sent.some((x) => x.body?.grant_type === "refresh_token"));
     assert.equal(sent.at(-1)!.headers.authorization, "Bearer acc-2");
     await call("DELETE", "/api/notify/kakao");
-    assert.ok(!readFileSync(vault, "utf8").includes("ref-1"), "끊으면 토큰도 지움");
+    assert.ok(!(await stored()).includes("ref-1"), "끊으면 토큰도 지움");
   });
 
   test("카카오톡: 클라이언트 시크릿이 있으면 토큰 요청에 붙이고, 끊으면 지운다", async () => {
@@ -207,12 +215,12 @@ describe("서버", () => {
     const tok = sent.slice(n).find((x) => x.url === "https://kauth.kakao.com/oauth/token")!;
     assert.equal(tok.body.client_secret, SEC);
     await call("DELETE", "/api/notify/kakao");
-    assert.ok(!readFileSync(vault, "utf8").includes(SEC), "끊으면 시크릿도 지움");
+    assert.ok(!(await stored()).includes(SEC), "끊으면 시크릿도 지움");
   });
 
   test("끊으면 키체인에서 지운다", async () => {
     const r = await call("DELETE", "/api/notify/discord");
     assert.equal(r.json.channels.discord, false);
-    assert.ok(!readFileSync(vault, "utf8").includes("webhooks"));
+    assert.ok(!(await stored()).includes("webhooks"));
   });
 });
