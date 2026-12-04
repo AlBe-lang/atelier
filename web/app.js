@@ -514,7 +514,7 @@
         <span class="gbar-acts">
         ${run?.step === "stopped" ? `<button type="button" class="btn small primary" data-act="group-continue">${t("계속하기")}</button>` : ""}
         ${two && g.way === "split" && g.auto === false && ms.some((p) => p.live) && (!run || run.step === "await-review" || run.step === "passed") ? `<button type="button" class="btn small" data-act="group-review">${t("검토 맡기기")}</button>` : ""}
-        <button type="button" class="btn small" data-act="add-to-project">${ICON.plus}${t("대화 더하기")}</button>
+        <button type="button" class="btn small" data-act="add-to-project">${ICON.plus}${t("대화 추가")}</button>
         ${editor() ? `<button type="button" class="btn small" data-act="open-editor-group">${ICON.code}${openWith()}</button>` : ""}
         <details class="gset"${open}>
           <summary class="btn small">${ICON.gear}${t("프로젝트 설정")}</summary>
@@ -1612,18 +1612,18 @@
           <div class="perm-btns"><button type="button" class="btn primary" data-ph="yes">${t("맞아요")}</button><button type="button" class="btn" data-ph="no">${t("아니에요")}</button></div></div>`;
       else if (pr.state === "waiting" && phonePair) {
         const left = Math.max(0, pr.expires - Date.now()), mm = Math.floor(left / 60000), ss = String(Math.floor(left / 1000) % 60).padStart(2, "0");
-        html += `<div class="ph-qrbox">${window.DureQR ? window.DureQR.svg(phonePair.url, t("휴대폰 짝짓기 QR")) : ""}<div>
+        html += `<div class="ph-qrbox">${window.DureQR ? window.DureQR.svg(phonePair.url, t("휴대폰 페어링 QR")) : ""}<div>
           <p class="sub-h" style="margin-top:0">${t("휴대폰 카메라로 찍어 주세요")}</p>
           <p class="hint">${t("휴대폰에서 Tailscale이 켜져 있어야 열려요.")}<br>${t("이 그림은 {time} 뒤에 바뀌고, 한 번만 쓸 수 있어요.", { time: `<b class="num">${mm}:${ss}</b>` })}</p>
           <button type="button" class="btn small link" data-ph="cancel">${t("그만두기")}</button></div></div>`;
       } else html += `<p class="hint">${t("휴대폰 주소")}: <span class="ph-addr">${esc(st.address)}</span></p>`;
-      html += `<p class="sub-h">${t("짝지은 휴대폰")}</p>`;
+      html += `<p class="sub-h">${t("등록된 휴대폰")}</p>`;
       html += st.devices.length ? `<ul class="channel-list ph-devices">${st.devices.map((d) => `<li><div class="ph-dev"><span><b>${esc(d.name)}</b>
-          <small>${t("{date} 짝지음, {ago} 사용", { date: day(d.created), ago: ago(d.lastSeen) })}${d.push ? `, ${t("알림 받음")}` : ""}</small>
+          <small>${t("{date} 등록, {ago} 사용", { date: day(d.created), ago: ago(d.lastSeen) })}${d.push ? `, ${t("알림 받음")}` : ""}</small>
           ${d.lastAction ? `<small>${t("마지막: {what}", { what: esc(d.lastAction) })}</small>` : `<small>${t("30일 동안 안 쓰면 저절로 끊겨요")}</small>`}</span>
           <button type="button" class="btn small link danger" data-ph-del="${esc(d.id)}">${t("끊기")}</button></div></li>`).join("")}</ul>`
         : `<p class="hint">${t("아직 없어요.")}</p>`;
-      html += `<div class="share-row">${pr.state === "none" ? `<button type="button" class="btn small" data-ph="pair">${t("휴대폰 더하기")}</button>` : ""}${st.devices.length ? `<button type="button" class="btn small link danger" data-ph="all">${t("모두 끊기")}</button>` : ""}</div>`;
+      html += `<div class="share-row">${pr.state === "none" ? `<button type="button" class="btn small" data-ph="pair">${t("휴대폰 추가")}</button>` : ""}${st.devices.length ? `<button type="button" class="btn small link danger" data-ph="all">${t("모두 끊기")}</button>` : ""}</div>`;
       if (pr.state === "none") phonePair = null;
     }
     phoneSec.innerHTML = html;
@@ -1644,7 +1644,7 @@
       const a = b.dataset.ph;
       if (a === "pair") await phoneStartPair();
       else if (a === "cancel") { await api("DELETE", "/api/phone/pair"); phonePair = null; }
-      else if (a === "yes" || a === "no") { await api("POST", "/api/phone/answer", { ok: a === "yes" }); phonePair = null; if (a === "yes") toast(t("휴대폰과 짝지었어요.")); }
+      else if (a === "yes" || a === "no") { await api("POST", "/api/phone/answer", { ok: a === "yes" }); phonePair = null; if (a === "yes") toast(t("휴대폰을 등록했어요.")); }
       else if (a === "all") await api("DELETE", "/api/phone/devices");
       else if (b.dataset.phDel) await api("DELETE", `/api/phone/devices/${b.dataset.phDel}`);
     } catch (err) { toast(err.message); }

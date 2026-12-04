@@ -145,8 +145,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (req.method === "GET" && REMOTE_OPEN.has(url.pathname)) return serveStatic(opts.webDir, url.pathname === "/pair" ? "/pair.html" : url.pathname, res);
       const dev = await phone.auth(readCookie(req, DEVICE_COOKIE));
       if (!dev) {
-        if (url.pathname.startsWith("/api/")) return json(res, 401, { error: t("이 휴대폰은 아직 짝짓지 않았어요.") });
-        return deny(res, 401, t("이 휴대폰은 아직 짝짓지 않았어요. 컴퓨터의 두레 설정 → 휴대폰에서 QR을 찍어 주세요."));
+        if (url.pathname.startsWith("/api/")) return json(res, 401, { error: t("이 휴대폰은 아직 등록되지 않았어요.") });
+        return deny(res, 401, t("이 휴대폰은 아직 등록되지 않았어요. 컴퓨터의 두레 설정 → 휴대폰에서 QR을 찍어 주세요."));
       }
       if (url.pathname === "/api/phone/me" && req.method === "GET") return json(res, 200, { name: dev.name, push: !!dev.push, vapidKey: await phone.vapidKey() });
       if (url.pathname === "/api/phone/push" && req.method === "POST") { await phone.subscribe(dev.id, (await body(req)).subscription); return json(res, 200, { ok: true }); }

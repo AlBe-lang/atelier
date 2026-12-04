@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>두레 짝짓기</title>
+<title>두레 페어링</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -50,13 +50,13 @@ a.btn { display: grid; place-items: center; height: 44px; border-radius: 14px; b
     .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ""); return j; });
   if (!secret) return bad();
   post("/pair/open").then(({ code }) => {
-    show(`<h1>${t("두레와 짝짓기")}</h1><p class="muted">${t("컴퓨터 화면에 이 숫자가 보이는지 확인하고,")}<br>${t("컴퓨터에서 \"맞아요\"를 눌러 주세요.")}</p>
+    show(`<h1>${t("두레와 페어링")}</h1><p class="muted">${t("컴퓨터 화면에 이 숫자가 보이는지 확인하고,")}<br>${t("컴퓨터에서 \"맞아요\"를 눌러 주세요.")}</p>
       <p class="code">${code.slice(0, 3)} ${code.slice(3)}</p><p class="wait">${t("컴퓨터에서 확인을 기다리는 중")}</p>`);
     const wait = () => post("/pair/wait").then((w) => {
       if (w.state === "waiting") return setTimeout(wait, 1500);
       if (w.state === "no") return bad(t("컴퓨터에서 \"아니에요\"를 눌렀어요."));
       const ios = /iPhone|iPad/.test(navigator.userAgent);
-      show(`<h1>${t("짝지어졌어요")}</h1><p class="muted">${t("이 휴대폰에서 두레를 볼 수 있어요.")}<br>${t("홈 화면에 추가하면 앱처럼 열리고 알림도 받아요.")}</p>
+      show(`<h1>${t("페어링됐어요")}</h1><p class="muted">${t("이 휴대폰에서 두레를 볼 수 있어요.")}<br>${t("홈 화면에 추가하면 앱처럼 열리고 알림도 받아요.")}</p>
         <ol>${ios ? `<li>${t("아래쪽 <b>공유</b> 단추를 눌러요")}</li><li>${t("<b>홈 화면에 추가</b>를 골라요")}</li>` : `<li>${t("브라우저 메뉴에서 <b>홈 화면에 추가</b>를 골라요")}</li>`}<li>${t("홈 화면의 두레를 열고 <b>알림 켜기</b>를 눌러요")}</li></ol>
         <a class="btn" href="/">${t("두레 열기")}</a>`);
     }).catch((e) => bad(e.message));

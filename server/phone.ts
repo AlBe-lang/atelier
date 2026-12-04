@@ -241,7 +241,7 @@ export class Phone {
   /** 컴퓨터에서 "맞아요" / "아니에요" */
   async answer(ok: boolean): Promise<void> {
     const p = this.live();
-    if (!p || !p.opened || p.answer) throw new PhoneError(409, t("확인할 짝짓기가 없어요."));
+    if (!p || !p.opened || p.answer) throw new PhoneError(409, t("확인할 페어링이 없어요."));
     if (!ok) { p.answer = "no"; return; }
     await this.load();
     const token = b64u(randomBytes(32));

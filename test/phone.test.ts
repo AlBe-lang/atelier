@@ -42,7 +42,7 @@ test("웹 푸시: 암호화한 것을 받는 쪽이 풀 수 있고, 푸시 서�
   assert.equal(validSub({ ...r.sub, keys: { ...r.sub.keys, auth: "AAAA" } }), null);
 });
 
-test("짝짓기: 1회용 · 5분 · 틀린 시도 5번 · 열쇠는 한 번만, 지문만 저장 · 30일", async () => {
+test("페어링: 1회용 · 5분 · 틀린 시도 5번 · 열쇠는 한 번만, 지문만 저장 · 30일", async () => {
   let now = 1_000_000;
   const dir = tmp("dure-phone-");
   const ph = new Phone(dir, { now: () => now });
@@ -132,7 +132,7 @@ const rq = (port: number, method: string, path: string, headers: Record<string, 
   r.on("error", fail); if (data) r.write(data); r.end();
 });
 
-test("휴대폰 입구: 내 tailnet · 내 계정만, 짝지은 기기만, 되는 일만", async () => {
+test("휴대폰 입구: 내 tailnet · 내 계정만, 등록된 기기만, 되는 일만", async () => {
   const root = tmp("dure-remote-");
   const home = join(root, "home"), dataDir = join(root, "data"), web = join(root, "web");
   mkdirSync(join(home, "에이전트작업"), { recursive: true }); mkdirSync(web); writeFileSync(join(web, "index.html"), "ok"); writeFileSync(join(web, "pair.html"), "pair");
