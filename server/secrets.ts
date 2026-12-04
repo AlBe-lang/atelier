@@ -20,15 +20,18 @@ export class SecretError extends Error {
 }
 
 function run(cmd: string, args: string[], pathEnv: string, input?: string): Promise<{ code: number; out: string }> {
+  // 윈도우: PowerShell 7 창에서 두레를 켜면 PSModulePath가 7용 모듈을 가리켜, 기본 PowerShell(5.1)이 ConvertTo-SecureString을 못 불러온다. 빼고 실행한다
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: pathEnv };
+  if (process.platform === "win32") for (const k of Object.keys(env)) if (k.toLowerCase() === "psmodulepath") delete env[k];
   return new Promise((done) => {
     if (input === undefined) {
-      execFile(cmd, args, { env: { ...process.env, PATH: pathEnv }, timeout: 10_000, windowsHide: true }, (err, stdout) => {
+      execFile(cmd, args, { env, timeout: 10_000, windowsHide: true }, (err, stdout) => {
         const code = err ? (typeof (err as any).code === "number" ? (err as any).code : 1) : 0;
         done({ code, out: String(stdout ?? "") });
       });
       return;
     }
-    const p = spawn(cmd, args, { env: { ...process.env, PATH: pathEnv }, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+    const p = spawn(cmd, args, { env, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
     let out = "";
     const timer = setTimeout(() => p.kill(), 10_000);
     p.stdout.setEncoding("utf8"); p.stdout.on("data", (d: string) => (out += d));
