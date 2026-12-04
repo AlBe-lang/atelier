@@ -22,5 +22,8 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run typecheck
+      - name: DPAPI 확인 (윈도우)
+        if: runner.os == 'Windows'
+        run: node .github/scripts/dpapi-check.mjs
       # 시험 하나가 멈추면 그 이름이 보이도록 시험마다 시간 제한
       - run: node --test --test-timeout=60000 --test-reporter=spec "test/**/*.test.ts"
