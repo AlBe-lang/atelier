@@ -277,7 +277,7 @@ Kimi CLI·직접 추가한 에이전트가 `AGENTS.md`를 읽는지는 확인 �
 - 화면 문구 전부를 번역 파일로 분리. 권한 카드 설명, 메신저 알림 문구도 포함
 - 에이전트에게 보내는 공통 지시(설명 방식)도 고른 언어로
 
-### 16.5 윈도우판 — **코드 준비 완료 (12-02), 실제 윈도우 시험 전**: server/proc.ts(npm .cmd 안의 .js를 셸 없이 실행 · .exe 그대로 · 그 밖엔 cmd.exe + 셸 기호 거부, 종료는 taskkill /T), 에이전트 찾기 PATHEXT, 키 저장 Windows DPAPI · Linux secret-tool, 권한 분류 윈도우 명령 · 경로(윈도우에서만), 경로 구분자 정리, test/windows.test.ts 9개. 남은 것: 실제 윈도우 PC 시험, 설치 파일
+### 16.5 윈도우판 — **코드 준비 완료 (12-02), GitHub 윈도우 자동 시험 통과 (12-04, 보고서 49·50: 권한 경로·폴더 주소·DPAPI 키 저장 고침), 실제 윈도우 PC 시험은 사용자가 나중에**: server/proc.ts(npm .cmd 안의 .js를 셸 없이 실행 · .exe 그대로 · 그 밖엔 cmd.exe + 셸 기호 거부, 종료는 taskkill /T), 에이전트 찾기 PATHEXT, 키 저장 Windows DPAPI · Linux secret-tool, 권한 분류 윈도우 명령 · 경로(윈도우에서만), 경로 구분자 정리, test/windows.test.ts 9개. 남은 것: 실제 윈도우 PC 시험, 설치 파일
 - 맥 전용인 곳: 키 저장(키체인 → 윈도우 자격 증명 관리자/DPAPI), 폴더 고르기, 실행 스크립트, ⌘ 표시, 권한 분류(윈도우 명령)
 - 에이전트별 윈도우 지원 확인 필요 (Codex는 WSL 권장으로 알려짐)
 
