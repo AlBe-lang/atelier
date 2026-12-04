@@ -39,8 +39,9 @@ function run(cmd: string, args: string[], pathEnv: string, input?: string): Prom
 }
 
 /* ---------- Windows (DPAPI) ---------- */
-export const PS_ENCRYPT = "$ErrorActionPreference='Stop'; [Console]::InputEncoding=[Text.Encoding]::UTF8; $v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v -AsPlainText -Force; [Console]::Out.Write((ConvertFrom-SecureString -SecureString $s))";
-export const PS_DECRYPT = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $e=[Console]::In.ReadToEnd().Trim(); $s=ConvertTo-SecureString -String $e; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { [Console]::Out.Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($b)) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }";
+// 값은 base64로 주고받는다: 창 없이 돌 때 [Console] 글자 방식(Encoding)을 바꾸면 "핸들이 잘못됨"으로 실패해서
+export const PS_ENCRYPT = "$ErrorActionPreference='Stop'; $v=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())); $s=ConvertTo-SecureString -String $v -AsPlainText -Force; [Console]::Out.Write((ConvertFrom-SecureString -SecureString $s))";
+export const PS_DECRYPT = "$ErrorActionPreference='Stop'; $e=[Console]::In.ReadToEnd().Trim(); $s=ConvertTo-SecureString -String $e; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([Runtime.InteropServices.Marshal]::PtrToStringBSTR($b)))) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }";
 const PS = ["-NoProfile", "-NonInteractive", "-Command"];
 const secretsDir = () => process.env.AGENTDESK_SECRETS_DIR || join(homedir(), ".agentdesk", "secrets");
 export const winFile = (name: string) => join(secretsDir(), name.replace(":", "__") + ".dpapi");   // 윈도우 파일 이름엔 ':'를 못 쓴다
@@ -57,7 +58,7 @@ export async function setSecret(name: string, value: string, pathEnv: string): P
   if (typeof value !== "string" || !value.trim() || value.length > 4096 || /[\r\n]/.test(value)) throw new SecretError(400, t("키 값을 다시 확인해 주세요."));
   const v = value.trim();
   if (process.platform === "win32") {
-    const r = await run("powershell.exe", [...PS, PS_ENCRYPT], pathEnv, v);
+    const r = await run("powershell.exe", [...PS, PS_ENCRYPT], pathEnv, Buffer.from(v, "utf8").toString("base64"));
     if (r.code !== 0 || !r.out.trim()) throw new SecretError(500, t("키를 안전하게 저장하지 못했어요."));
     await mkdir(secretsDir(), { recursive: true, mode: 0o700 });
     await writeFile(winFile(name), r.out.trim(), { mode: 0o600 });
@@ -87,7 +88,7 @@ export async function getSecret(name: string, pathEnv: string): Promise<string |
     const blob = await readFile(winFile(name), "utf8").catch(() => "");
     if (!blob) return null;
     const r = await run("powershell.exe", [...PS, PS_DECRYPT], pathEnv, blob);
-    return r.code === 0 && r.out ? r.out : null;
+    return r.code === 0 && r.out.trim() ? Buffer.from(r.out.trim(), "base64").toString("utf8") : null;
   }
   if (process.platform === "linux") { const r = await run("secret-tool", ["lookup", ...linuxAttrs(name)], pathEnv); return r.code === 0 && r.out ? r.out.replace(/\n$/, "") : null; }
   const r = await run("security", ["find-generic-password", "-s", SERVICE, "-a", name, "-w"], pathEnv);

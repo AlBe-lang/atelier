@@ -119,7 +119,7 @@ describe("세션 (가짜 Claude)", () => {
 
   test("거절: 홈 밖 폴더, 모르는·설치 안 된 에이전트, 없는 창", async () => {
     const c = await client();
-    c.send({ t: "open", paneId: "x1", agent: "claude", folder: "/etc" });
+    c.send({ t: "open", paneId: "x1", agent: "claude", folder: tmpdir() });   // 있는 폴더, 시험 홈 밖
     assert.match((await c.until((m) => m.t === "error" && m.paneId === "x1")).message, /홈 폴더 밖/);
     c.send({ t: "open", paneId: "x2", agent: "모르는것", folder: "~" });
     assert.match((await c.until((m) => m.t === "error" && m.paneId === "x2")).message, /대화로 연결할 수 없어요/);

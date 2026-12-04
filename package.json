@@ -1,9 +1,26 @@
 {
   "name": "dure",
   "version": "0.1.0",
-  "private": true,
   "license": "MIT",
   "description": "여러 AI 코딩 에이전트 CLI를 한 화면에서 같이 일하게 하는 내 컴퓨터 전용 작업 화면 (두레)",
+  "keywords": [
+    "ai",
+    "agent",
+    "claude-code",
+    "codex",
+    "gemini",
+    "cli",
+    "web-ui",
+    "local"
+  ],
+  "homepage": "https://github.com/AlBe-lang/dure#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlBe-lang/dure.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AlBe-lang/dure/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=24"
