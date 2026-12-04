@@ -7,20 +7,17 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discover, parseVersion, which } from "../server/agents/discover.ts";
+import { WIN, exe, fakeEcho, tempRoot } from "./helpers/fake.ts";
 import { cleanName, createFolder, FolderError, listDirs } from "../server/folders.ts";
 import { startServer, type Running } from "../server/main.ts";
 
-const root = mkdtempSync(join(tmpdir(), "agentdesk-m1-"));
+const root = tempRoot("agentdesk-m1-");
 const home = join(root, "home");
 const bin = join(root, "bin");
 const outside = join(root, "outside");
 mkdirSync(home); mkdirSync(bin); mkdirSync(outside);
 
-function fakeCli(name: string, versionLine: string) {
-  const p = join(bin, name);
-  writeFileSync(p, `#!/bin/sh\necho "${versionLine}"\n`);
-  chmodSync(p, 0o755);
-}
+const fakeCli = (name: string, versionLine: string) => fakeEcho(bin, name, versionLine);
 fakeCli("claude", "2.1.329 (Claude Code)");
 fakeCli("gemini", "0.66.0");
 fakeCli("qwen", "qwen-code v1.4.2");
@@ -33,13 +30,13 @@ describe("에이전트 찾기", () => {
     assert.equal(parseVersion("no version"), null);
   });
   test("PATH에서 실행 파일을 찾고, 실행 권한이 없으면 없는 것으로 본다", async () => {
-    assert.equal(await which("claude", bin), join(bin, "claude"));
+    assert.equal(await which("claude", bin), join(bin, exe("claude")));
     assert.equal(await which("codex", bin), null);
     assert.equal(await which("kimi", bin), null);
   });
   test("찾은 것은 버전까지 읽는다", async () => {
     const f = await discover(["claude", "gemini", "kimi"], bin);
-    assert.deepEqual(f.get("claude"), { installed: true, path: join(bin, "claude"), version: "2.1.329" });
+    assert.deepEqual(f.get("claude"), { installed: true, path: join(bin, exe("claude")), version: "2.1.329" });
     assert.equal(f.get("gemini")!.version, "0.66.0");
     assert.equal(f.get("kimi")!.installed, false);
   });
@@ -50,7 +47,7 @@ describe("작업 폴더", () => {
     mkdirSync(join(home, "에이전트작업", "빵집"), { recursive: true });
     mkdirSync(join(home, ".숨김"));
     mkdirSync(join(home, "Documents"));
-    symlinkSync(outside, join(home, "밖으로"));   // 홈 밖을 가리키는 바로가기
+    symlinkSync(outside, join(home, "밖으로"), "junction");   // 홈 밖을 가리키는 바로가기
   });
 
   test("홈 안 폴더를 보여주고, 숨김 폴더는 빼고, 위 폴더를 알려준다", async () => {
@@ -137,7 +134,7 @@ describe("API", () => {
     assert.equal((await call("POST", "/api/agents", { name: "Claude 둘", cmd: "claude" })).status, 409);
     const saved = JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
     assert.equal(saved.customAgents[0].cmd, "qwen");
-    assert.equal(statSync(join(dataDir, "config.json")).mode & 0o777, 0o600);
+    if (!WIN) assert.equal(statSync(join(dataDir, "config.json")).mode & 0o777, 0o600);   // 윈도우는 이 권한 방식이 없다 (사용자 폴더 권한을 따름)
     const d = await call("DELETE", `/api/agents/${r.json.agent.id}`);
     assert.equal(d.status, 200);
     assert.ok(!d.json.agents.some((a: any) => a.cmd === "qwen"));
@@ -162,4 +159,10 @@ describe("API", () => {
     assert.equal((await call("POST", "/api/folders", undefined, { "content-type": "text/plain" })).status, 415);
     assert.ok(!existsSync(join(home, "에이전트작업", "a")));
   });
+});
+
+test("화면에 보이는 폴더 주소는 늘 / (윈도우 \\ 도)", async () => {
+  const { display } = await import("../server/folders.ts");
+  const { sep } = await import("node:path");
+  assert.equal(display(["H", "a", "b"].join(sep), "H"), "~/a/b");
 });

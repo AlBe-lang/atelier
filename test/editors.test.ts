@@ -6,9 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { realpathSync } from "node:fs";
 import { FolderError } from "../server/folders.ts";
+import { WIN } from "./helpers/fake.ts";
 import { findEditors, openIn, resolveTarget } from "../server/editors.ts";
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "dure-ed-")));
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), "dure-ed-")));
+const MAC_ONLY = { skip: WIN ? "맥 앱 폴더(.app) · open -a 시험" : false };
 const home = join(root, "home"), bin = join(root, "bin"), apps = join(root, "Applications"), outside = join(root, "outside");
 const proj = join(home, "에이전트작업", "빵집");
 mkdirSync(join(proj, "src", "pages"), { recursive: true }); mkdirSync(bin); mkdirSync(outside);
@@ -19,7 +21,7 @@ writeFileSync(join(outside, "secret.txt"), "x");
 writeFileSync(join(bin, "code"), "#!/bin/sh\nexit 0\n"); chmodSync(join(bin, "code"), 0o755);
 const PATH = `${bin}:/usr/bin:/bin`;
 
-test("PATH의 code와 앱 폴더의 Cursor를 찾는다 (VS Code 먼저)", async () => {
+test("PATH의 code와 앱 폴더의 Cursor를 찾는다 (VS Code 먼저)", MAC_ONLY, async () => {
   const eds = await findEditors(PATH, [apps]);
   assert.deepEqual(eds.map((e) => [e.id, !!e.cli, !!e.app]), [["vscode", true, false], ["cursor", false, true]]);
   assert.deepEqual(await findEditors("/usr/bin:/bin", []), []);
@@ -41,7 +43,7 @@ test("홈 밖, 폴더 밖, 없는 파일, 이상한 이름은 거절", async () 
   await assert.rejects(resolveTarget(123, undefined, home), (e: FolderError) => e.status === 400);
 });
 
-test("명령이 있으면 명령으로, 앱만 있으면 open -a로 연다 (셸 없이, 절대 경로만)", async () => {
+test("명령이 있으면 명령으로, 앱만 있으면 open -a로 연다 (셸 없이, 절대 경로만)", MAC_ONLY, async () => {
   const calls: [string, string[]][] = [];
   const run = async (cmd: string, args: string[]) => { calls.push([cmd, args]); };
   const [vs, cur] = await findEditors(PATH, [apps]);
@@ -51,7 +53,7 @@ test("명령이 있으면 명령으로, 앱만 있으면 open -a로 연다 (셸 
   await assert.rejects(openIn(vs, "-install-extension", PATH, run), (e: FolderError) => e.status === 400);
 });
 
-test("API: 찾은 편집기 목록(경로는 안 보냄)과 열기, 다른 사이트 요청은 거절", async () => {
+test("API: 찾은 편집기 목록(경로는 안 보냄)과 열기, 다른 사이트 요청은 거절", MAC_ONLY, async () => {
   const { startServer } = await import("../server/main.ts");
   const calls: [string, string[]][] = [];
   const run = await startServer({ port: 0, token: "t-ed", webDir: join(import.meta.dirname, "..", "web"), homeDir: home, dataDir: join(root, "data"), pathEnv: PATH,

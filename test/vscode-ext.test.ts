@@ -7,6 +7,10 @@ import { join } from "node:path";
 
 const dir = join(import.meta.dirname, "..", "vscode-extension");
 
+// .vsix(zip) 안 보기: 맥은 unzip, 윈도우는 기본 tar(bsdtar)
+const zipList = (f: string) => (process.platform === "win32" ? execFileSync("tar", ["-tf", f], { encoding: "utf8" }) : execFileSync("unzip", ["-Z1", f], { encoding: "utf8" })).replace(/\r/g, "");
+const zipRead = (f: string, name: string) => (process.platform === "win32" ? execFileSync("tar", ["-xOf", f, name], { encoding: "utf8" }) : execFileSync("unzip", ["-p", f, name], { encoding: "utf8" }));
+
 test("패널 화면: 인라인 style·인라인 스크립트 없이, 정해진 메시지만 보낸다", () => {
   const js = readFileSync(join(dir, "media", "panel.js"), "utf8");
   assert.ok(!/style="/.test(js));
@@ -19,7 +23,7 @@ test("패널 화면: 인라인 style·인라인 스크립트 없이, 정해진 �
 
 test(".vsix: 매니페스트와 확장 파일", () => {
   const out = execFileSync(process.execPath, [join(dir, "pack.mjs")], { encoding: "utf8" }).trim();
-  const list = execFileSync("unzip", ["-Z1", out], { encoding: "utf8" }).split("\n");
+  const list = zipList(out).split("\n");
   for (const f of ["extension.vsixmanifest", "[Content_Types].xml", "extension/package.json", "extension/extension.js", "extension/media/panel.js", "extension/media/panel.css", "extension/media/activity.png", "extension/LICENSE.txt"]) assert.ok(list.includes(f), f);
 });
 
@@ -40,8 +44,8 @@ test("확장 글자: 쓰는 말은 모두 en · ja · zh 사전에 있고, 메�
     for (const k of keys) assert.ok(typeof nls[k] === "string" && nls[k], `${f}: ${k}`);
   }
   const out = execFileSync(process.execPath, [join(dir, "pack.mjs")], { encoding: "utf8" }).trim();
-  const list = execFileSync("unzip", ["-Z1", out], { encoding: "utf8" }).split("\n");
+  const list = zipList(out).split("\n");
   for (const f of ["extension/media/i18n.js", "extension/package.nls.json", "extension/package.nls.ko.json"]) assert.ok(list.includes(f), f);
-  const manifest = execFileSync("unzip", ["-p", out, "extension.vsixmanifest"], { encoding: "utf8" });
+  const manifest = zipRead(out, "extension.vsixmanifest");
   assert.ok(!manifest.includes("%description%"), "마켓 설명은 실제 글");
 });

@@ -1,4 +1,5 @@
 // M5: 서버를 껐다 켜도 창과 대화가 남고, 말을 보내면 지난 대화(--resume)에 이어 간다.
+import { WIN, fakeNode, pathWith } from "./helpers/fake.ts";
 import { test, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -13,9 +14,8 @@ const home = join(root, "home"); const bin = join(root, "bin"); const data = joi
 const argsFile = join(root, "args.json");
 mkdirSync(join(home, "작업"), { recursive: true }); mkdirSync(bin);
 const fake = join(import.meta.dirname, "fake-agents", "fake-claude.ts");
-writeFileSync(join(bin, "claude"), `#!/bin/sh\nexport FAKE_ARGS_FILE="${argsFile}"\nexec "${process.execPath}" "${fake}" "$@"\n`);
-chmodSync(join(bin, "claude"), 0o755);
-const PATHENV = `${bin}:/usr/bin:/bin`;
+fakeNode(bin, "claude", fake, { env: { FAKE_ARGS_FILE: argsFile } });
+const PATHENV = pathWith(bin);
 const TOKEN = "m5";
 
 const start = () => startServer({ port: 0, token: TOKEN, webDir: root, homeDir: home, dataDir: data, pathEnv: PATHENV });
@@ -49,7 +49,7 @@ describe("서버를 껐다 켜도 이어 가기", () => {
 
     const f = join(data, "sessions", "r1.json");
     assert.ok(existsSync(f), "창 기록이 저장된다");
-    assert.equal(statSync(f).mode & 0o777, 0o600);
+    if (!WIN) assert.equal(statSync(f).mode & 0o777, 0o600);   // 윈도우는 이 권한 방식이 없다 (사용자 폴더 권한을 따름)
     assert.equal(JSON.parse(readFileSync(f, "utf8")).sessionId, "11111111-2222-3333-4444-555555555555");
 
     run = await start();

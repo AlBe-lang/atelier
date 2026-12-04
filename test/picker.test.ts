@@ -5,6 +5,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FolderError, pickFolder } from "../server/folders.ts";
+import { WIN } from "./helpers/fake.ts";
+const MAC_ONLY = { skip: WIN ? "맥 폴더 창(osascript) 시험" : false };
 
 const root = mkdtempSync(join(tmpdir(), "dure-pick-"));
 const home = join(root, "home"), bin = join(root, "bin"), outside = join(root, "outside"), argsLog = join(root, "args.txt");
@@ -16,7 +18,7 @@ function fake(body: string) {
 }
 const PATH = `${bin}:/usr/bin:/bin`;
 
-test("고른 폴더를 ~/ 경로로 돌려준다. 시작 위치는 셸이 아닌 인자로만 넘긴다", async () => {
+test("고른 폴더를 ~/ 경로로 돌려준다. 시작 위치는 셸이 아닌 인자로만 넘긴다", MAC_ONLY, async () => {
   fake(`echo "${join(home, "에이전트작업", "가계부")}/"`);
   assert.equal(await pickFolder(join(home, "에이전트작업"), home, PATH, "darwin"), "~/에이전트작업/가계부");
   const args = readFileSync(argsLog, "utf8").trim().split("\n");
@@ -24,17 +26,17 @@ test("고른 폴더를 ~/ 경로로 돌려준다. 시작 위치는 셸이 아닌
   assert.ok(args.some((a) => a.includes("choose folder")));
 });
 
-test("취소하면 null", async () => {
+test("취소하면 null", MAC_ONLY, async () => {
   fake(`echo "execution error: User canceled. (-128)" >&2; exit 1`);
   assert.equal(await pickFolder(home, home, PATH, "darwin"), null);
 });
 
-test("홈 밖을 고르면 거절", async () => {
+test("홈 밖을 고르면 거절", MAC_ONLY, async () => {
   fake(`echo "${outside}"`);
   await assert.rejects(pickFolder(home, home, PATH, "darwin"), (e: FolderError) => e.status === 403);
 });
 
-test("창이 열려 있는 동안 또 부르면 거절", async () => {
+test("창이 열려 있는 동안 또 부르면 거절", MAC_ONLY, async () => {
   fake(`sleep 1; echo "${home}"`);
   const first = pickFolder(home, home, PATH, "darwin");
   await assert.rejects(pickFolder(home, home, PATH, "darwin"), (e: FolderError) => e.status === 409);

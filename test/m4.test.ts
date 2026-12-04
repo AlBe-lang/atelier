@@ -1,5 +1,6 @@
 // M4: 설정 서버 저장, API 키(키체인), 로그인 방식에 따른 환경 변수.
 // 진짜 키체인은 건드리지 않는다: PATH 맨 앞에 가짜 `security`를 둬서 임시 파일에 저장한다.
+import { fakeNode, pathWith, WIN } from "./helpers/fake.ts";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
@@ -28,9 +29,9 @@ process.exit(1);
 `);
 chmodSync(join(bin, "security"), 0o755);
 const fake = join(import.meta.dirname, "fake-agents", "fake-claude.ts");
-writeFileSync(join(bin, "claude"), `#!/bin/sh\nexport FAKE_ENV_FILE="${envFile}"\nexec "${process.execPath}" "${fake}" "$@"\n`);
-chmodSync(join(bin, "claude"), 0o755);
-const PATHENV = `${bin}:/usr/bin:/bin`;
+fakeNode(bin, "claude", fake, { env: { FAKE_ENV_FILE: envFile } });
+const PATHENV = pathWith(bin);
+if (WIN) process.env.AGENTDESK_SECRETS_DIR = join(root, "secrets");   // 윈도우는 진짜 DPAPI로 임시 폴더에만 저장
 
 describe("키체인 (가짜 security)", () => {
   test("저장·있는지·꺼내기·지우기", async () => {
@@ -73,7 +74,7 @@ describe("API와 세션", () => {
     const s = (await call("GET", "/api/settings")).json.settings;
     assert.equal(s.theme, "dark"); assert.equal(s.agentPerm.claude, "edits");
     assert.ok(!("apiKey" in s) && !("token" in s));
-    assert.equal(statSync(join(data, "settings.json")).mode & 0o777, 0o600);
+    if (!WIN) assert.equal(statSync(join(data, "settings.json")).mode & 0o777, 0o600);   // 윈도우는 이 권한 방식이 없다 (사용자 폴더 권한을 따름)
   });
 
   test("API 키: 저장해도 값은 돌려주지 않고, 있는지만 알려준다", async () => {

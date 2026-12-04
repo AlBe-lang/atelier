@@ -83,3 +83,10 @@ test("명령으로 파일에 쓰기(Codex 방식)는 제목에 파일 이름, �
   assert.equal(classify("Bash", { command: "echo x > /etc/hosts" }, cwd, home).level, "danger");
   assert.equal(classify("Bash", { command: "ls > /dev/null" }, cwd, home).title, "명령을 실행해도 될까요?");
 });
+
+test("윈도우: / · \\ 섞인 경로, 드라이브 글자 대소문자가 달라도 작업 폴더 안", { skip: process.platform !== "win32" && "윈도우에서만" }, () => {
+  const wcwd = "C:\\Users\\me\\work";
+  assert.equal(classify("Write", { file_path: "c:/users/me/work/a.txt", content: "x" }, wcwd, "C:\\Users\\me").level, "caution");
+  assert.equal(classify("Read", { file_path: "C:\\Users\\me\\work\\src\\b.ts" }, wcwd, "C:\\Users\\me").level, "normal");
+  assert.equal(classify("Write", { file_path: "C:\\Users\\me\\workshop\\a.txt", content: "x" }, wcwd, "C:\\Users\\me").level, "danger");
+});

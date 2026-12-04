@@ -1,4 +1,5 @@
 // N2·N3: Codex(app-server)·ACP(agy acp) 어댑터. 가짜 CLI로 토큰 없이 서버 전체 흐름을 시험한다.
+import { fakeNode, pathWith } from "./helpers/fake.ts";
 import { test, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,13 +14,9 @@ const root = mkdtempSync(join(tmpdir(), "agentdesk-n2-"));
 const home = join(root, "home"); const bin = join(root, "bin"); const data = join(root, "data");
 const rpcCodex = join(root, "codex.rpc"); const rpcAcp = join(root, "acp.rpc"); const argsAcp = join(root, "acp.args");
 mkdirSync(join(home, "작업", "cx"), { recursive: true }); mkdirSync(join(home, "작업", "ag"), { recursive: true }); mkdirSync(bin);
-const wrap = (name: string, fake: string, env: string) => {
-  writeFileSync(join(bin, name), `#!/bin/sh\n${env}\nexec "${process.execPath}" "${join(import.meta.dirname, "fake-agents", fake)}" "$@"\n`);
-  chmodSync(join(bin, name), 0o755);
-};
-wrap("codex", "fake-codex.ts", `export FAKE_RPC_FILE="${rpcCodex}"`);
-wrap("agy", "fake-acp.ts", `export FAKE_RPC_FILE="${rpcAcp}"\necho "$@" > "${argsAcp}"`);
-const PATHENV = `${bin}:/usr/bin:/bin`;
+fakeNode(bin, "codex", join(import.meta.dirname, "fake-agents", "fake-codex.ts"), { env: { FAKE_RPC_FILE: rpcCodex } });
+fakeNode(bin, "agy", join(import.meta.dirname, "fake-agents", "fake-acp.ts"), { env: { FAKE_RPC_FILE: rpcAcp }, argsFile: argsAcp });
+const PATHENV = pathWith(bin);
 const TOKEN = "n2";
 const rpcs = (f: string) => existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
 

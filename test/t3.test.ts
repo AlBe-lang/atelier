@@ -1,5 +1,6 @@
 // 3단계 묶음: 서버가 역할을 지키고, 다른 창 소식을 붙이고, 같은 폴더는 줄 세우고, 자동으로 넘기고, 상한에서 멈춘다.
 // 가짜 Claude(만들기) + 가짜 Codex(검토)로 토큰 없이 시험한다.
+import { WIN, fakeNode } from "./helpers/fake.ts";
 import { test, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -42,8 +43,8 @@ const root = mkdtempSync(join(tmpdir(), "agentdesk-t3-"));
 const home = join(root, "home"); const bin = join(root, "bin"); const data = join(root, "data"); const rpc = join(root, "codex.rpc");
 for (const d of ["w", "t"]) mkdirSync(join(home, d), { recursive: true });
 mkdirSync(bin);
-const wrap = (name: string, fake: string, env = "") => { writeFileSync(join(bin, name), `#!/bin/sh\n${env}\nexec "${process.execPath}" "${join(import.meta.dirname, "fake-agents", fake)}" "$@"\n`); chmodSync(join(bin, name), 0o755); };
-wrap("claude", "fake-claude.ts"); wrap("codex", "fake-codex.ts", `export FAKE_RPC_FILE="${rpc}"`);
+const wrap = (name: string, fake: string, env: Record<string, string> = {}) => fakeNode(bin, name, join(import.meta.dirname, "fake-agents", fake), { env });
+wrap("claude", "fake-claude.ts"); wrap("codex", "fake-codex.ts", { FAKE_RPC_FILE: rpc });
 const TOKEN = "t3";
 const rpcs = () => existsSync(rpc) ? readFileSync(rpc, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
 
@@ -68,7 +69,7 @@ describe("서버 묶음 흐름 (가짜 Claude 만들기 + 가짜 Codex 검토)",
     c.send({ t: "groups", groups: [{ id: "g1", name: "메뉴판", way: "split", maker: "mk", members: ["mk", "rv", "없는창"] }] });
     const g = await until((m) => m.t === "groups" && m.groups.length === 1);
     assert.deepEqual(g.groups[0].members, ["mk", "rv"]);
-    assert.equal(statSync(join(data, "groups.json")).mode & 0o777, 0o600);
+    if (!WIN) assert.equal(statSync(join(data, "groups.json")).mode & 0o777, 0o600);   // 윈도우는 이 권한 방식이 없다 (사용자 폴더 권한을 따름)
   });
 
   test("대화 이름: 열 때 받고(줄바꿈·앞뒤 공백 정리, 60자), 바꾸면 모두에게 알리고, 다시 붙으면 그대로", async () => {
@@ -182,7 +183,7 @@ describe("서버를 껐다 켜도 주고받기 상태가 남는다", () => {
     await c.until((m) => m.t === "groups" && m.runs?.g9?.step === "stopped");
     await new Promise((r) => setTimeout(r, 100));
     c.ws.close(); await run.close();
-    assert.equal(statSync(join(data2, "runs.json")).mode & 0o777, 0o600);
+    if (!WIN) assert.equal(statSync(join(data2, "runs.json")).mode & 0o777, 0o600);   // 윈도우는 이 권한 방식이 없다 (사용자 폴더 권한을 따름)
     run = await startServer({ port: 0, token: TOKEN, webDir: root, homeDir: home, dataDir: data2, pathEnv: bin });
     c = await open(run);
     c.send({ t: "attach" });

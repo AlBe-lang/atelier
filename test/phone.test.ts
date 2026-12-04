@@ -1,5 +1,6 @@
 // 휴대폰 연결 (PRD 16.2, DESIGN 15장): 짝짓기 · 기기 열쇠 · 휴대폰 입구 막기 · 웹 푸시 암호화
 // 실제 tailscale은 부르지 않는다 (가짜 명령). 실제 푸시 서버로 보내지 않는다 (가짜 fetch)
+import { fakeNode, SYS_PATH, WIN } from "./helpers/fake.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -66,7 +67,7 @@ test("짝짓기: 1회용 · 5분 · 틀린 시도 5번 · 열쇠는 한 번만, 
   assert.throws(() => ph.phoneWait(secret), { status: 410 });            // 두 번은 안 준다
   const saved = readFileSync(join(dir, "devices.json"), "utf8");
   assert.equal(saved.includes(token), false);                           // 열쇠 자체는 저장하지 않음
-  assert.equal(statSync(join(dir, "devices.json")).mode & 0o777, 0o600);
+  if (!WIN) assert.equal(statSync(join(dir, "devices.json")).mode & 0o777, 0o600);   // 윈도우는 이 권한 방식이 없다 (사용자 폴더 권한을 따름)
   const dev = await ph.auth(token);
   assert.equal(dev?.name, "iPhone");
   assert.equal(await ph.auth(token + "x"), null);
@@ -102,7 +103,7 @@ test("웹 푸시 보내기: VAPID 서명 · 내용 암호화 · 410이면 구독
   const key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: pub.subarray(1, 33).toString("base64url"), y: pub.subarray(33).toString("base64url") }, format: "jwk" });
   assert.ok(verify("sha256", Buffer.from(`${m[1]}.${m[2]}`), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(m[3], "base64url")));
   assert.equal(JSON.parse(Buffer.from(m[2], "base64url").toString()).aud, "https://web.push.apple.com");
-  assert.equal(statSync(join(dir, "vapid.json")).mode & 0o777, 0o600);
+  if (!WIN) assert.equal(statSync(join(dir, "vapid.json")).mode & 0o777, 0o600);   // 윈도우는 이 권한 방식이 없다 (사용자 폴더 권한을 따름)
   status = 410;
   await ph.notify("두레", "x");
   assert.equal((await ph.list())[0].push, false);
@@ -138,7 +139,7 @@ test("휴대폰 입구: 내 tailnet · 내 계정만, 짝지은 기기만, 되�
   mkdirSync(dataDir); writeFileSync(join(dataDir, "settings.json"), JSON.stringify({ lang: "ko" }));
   const TOKEN = "remote-token_abc";
   const fake = fakeTailscale();
-  const run = await startServer({ port: 0, token: TOKEN, webDir: web, homeDir: home, dataDir, pathEnv: "/usr/bin:/bin", phonePort: 0, tailscale: fake.run });
+  const run = await startServer({ port: 0, token: TOKEN, webDir: web, homeDir: home, dataDir, pathEnv: SYS_PATH, phonePort: 0, tailscale: fake.run });
   const pc = { cookie: `agentdesk_token=${TOKEN}`, origin: `http://127.0.0.1:${run.port}` };   // 컴퓨터 화면
   try {
     const off = await rq(run.port, "GET", "/api/phone", pc);
@@ -218,7 +219,7 @@ test("휴대폰 입구: Funnel이 켜져 있으면 켜지 않는다 · 다른 se
   mkdirSync(home, { recursive: true }); mkdirSync(web); writeFileSync(join(web, "index.html"), "ok");
   mkdirSync(dataDir); writeFileSync(join(dataDir, "settings.json"), JSON.stringify({ lang: "ko" }));
   const funnel = fakeTailscale({ funnel: true });
-  const run = await startServer({ port: 0, token: "t-funnel", webDir: web, homeDir: home, dataDir, pathEnv: "/usr/bin:/bin", phonePort: 0, tailscale: funnel.run });
+  const run = await startServer({ port: 0, token: "t-funnel", webDir: web, homeDir: home, dataDir, pathEnv: SYS_PATH, phonePort: 0, tailscale: funnel.run });
   const pc = { cookie: "agentdesk_token=t-funnel", origin: `http://127.0.0.1:${run.port}` };
   try {
     const r = await rq(run.port, "POST", "/api/phone/on", pc);
@@ -227,7 +228,7 @@ test("휴대폰 입구: Funnel이 켜져 있으면 켜지 않는다 · 다른 se
     assert.equal((await rq(run.port, "GET", "/api/phone", pc)).json.on, false);
   } finally { await run.close(); }
   // tailscale이 없으면 준비 안 됨
-  const run2 = await startServer({ port: 0, token: "t-none", webDir: web, homeDir: home, dataDir, pathEnv: "/usr/bin:/bin", phonePort: 0, tailscale: null });
+  const run2 = await startServer({ port: 0, token: "t-none", webDir: web, homeDir: home, dataDir, pathEnv: SYS_PATH, phonePort: 0, tailscale: null });
   try {
     const pc2 = { cookie: "agentdesk_token=t-none", origin: `http://127.0.0.1:${run2.port}` };
     assert.equal((await rq(run2.port, "GET", "/api/phone", pc2)).json.tailscale.installed, false);
@@ -242,7 +243,7 @@ test("휴대폰에서 권한: 위험은 sure가 있어야 · 항상 허용은 �
   mkdirSync(join(home, "빵집"), { recursive: true }); mkdirSync(web); mkdirSync(bin); writeFileSync(join(web, "index.html"), "ok");
   mkdirSync(dataDir); writeFileSync(join(dataDir, "settings.json"), JSON.stringify({ lang: "ko" }));
   const fakeClaude = join(import.meta.dirname, "fake-agents", "fake-claude.ts");
-  writeFileSync(join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${fakeClaude}" "$@"\n`); chmodSync(join(bin, "claude"), 0o755);
+  fakeNode(bin, "claude", fakeClaude);
   const run = await startServer({ port: 0, token: "t-rp", webDir: web, homeDir: home, dataDir, pathEnv: bin, phonePort: 0, tailscale: fakeTailscale().run });
   const pc = { cookie: "agentdesk_token=t-rp", origin: `http://127.0.0.1:${run.port}` };
   const po = { host: DNS, "tailscale-user-login": LOGIN, origin: `https://${DNS}` };

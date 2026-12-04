@@ -35,8 +35,10 @@ const WRITE_VERB = /\b(mv|cp|touch|mkdir|tee|ln|chmod|truncate|install)\b|>{1,2}
 const SECRET = /(^|[\/\s'"=<])(\.env(\.|$|\s)|\.ssh\/|\.aws\/|\.gnupg\/|id_rsa|id_ed25519|credentials|\.npmrc|\.netrc|\.git-credentials|Keychains\/|\.ssh\\|\.aws\\|appdata\\roaming\\microsoft\\(credentials|protect)\\)/i;
 
 function inside(p: string, cwd: string): boolean {
-  const r = resolve(cwd, p);
-  return r === cwd || r.startsWith(cwd + sep);
+  // 둘 다 같은 모양으로 (윈도우: / → \, 드라이브 글자·대소문자 무시)
+  const norm = (x: string) => (process.platform === "win32" ? x.toLowerCase() : x);
+  const r = norm(resolve(cwd, p)), c = norm(resolve(cwd));
+  return r === c || r.startsWith(c.endsWith(sep) ? c : c + sep);
 }
 
 /** 명령 안에서 경로처럼 보이는 것 중 작업 폴더 밖인 것 */

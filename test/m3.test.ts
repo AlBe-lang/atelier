@@ -1,4 +1,5 @@
 // M3: 세션에서 권한 분류와 "이 폴더에서 항상 허용". 가짜 Claude로 시험한다.
+import { fakeNode } from "./helpers/fake.ts";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -12,8 +13,7 @@ const root = mkdtempSync(join(tmpdir(), "agentdesk-m3-"));
 const home = join(root, "home"); const bin = join(root, "bin"); const data = join(root, "data");
 mkdirSync(join(home, "빵집"), { recursive: true }); mkdirSync(join(home, "다른"), { recursive: true }); mkdirSync(bin);
 const fake = join(import.meta.dirname, "fake-agents", "fake-claude.ts");
-writeFileSync(join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`);
-chmodSync(join(bin, "claude"), 0o755);
+fakeNode(bin, "claude", fake);
 
 describe("권한 분류와 항상 허용", () => {
   const TOKEN = "m3"; let run: Running;

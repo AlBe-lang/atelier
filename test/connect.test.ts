@@ -1,4 +1,5 @@
 // VS Code 확장 같은 브라우저 밖 화면의 접속 (PRD 16.3 2차): 접속 파일(600) · Bearer 표 · WebSocket 하위 프로토콜
+import { SYS_PATH, WIN } from "./helpers/fake.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -22,13 +23,13 @@ const wsOpen = (url: string, protocols?: string[], headers?: Record<string, stri
 });
 
 test("접속 파일 · Bearer · WebSocket 표", async () => {
-  const run = await startServer({ port: 0, token: TOKEN, webDir: web, homeDir: home, dataDir, pathEnv: "/usr/bin:/bin" });
+  const run = await startServer({ port: 0, token: TOKEN, webDir: web, homeDir: home, dataDir, pathEnv: SYS_PATH });
   const base = `http://127.0.0.1:${run.port}`;
   try {
     // 접속 파일: 나만 읽을 수 있게(600), 포트와 표
     const file = join(dataDir, "connect.json");
     for (let i = 0; i < 50 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 20));
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    if (!WIN) assert.equal(statSync(file).mode & 0o777, 0o600);   // 윈도우는 이 권한 방식이 없다 (사용자 폴더 권한을 따름)
     assert.deepEqual((({ port, token }) => ({ port, token }))(JSON.parse(readFileSync(file, "utf8"))), { port: run.port, token: TOKEN });
 
     const auth = { authorization: `Bearer ${TOKEN}` };

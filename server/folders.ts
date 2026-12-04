@@ -19,7 +19,7 @@ export function expand(p: string, home: string): string {
 
 export function display(abs: string, home: string): string {
   if (abs === home) return "~";
-  return abs.startsWith(home + sep) ? "~/" + abs.slice(home.length + 1) : abs;
+  return abs.startsWith(home + sep) ? "~/" + abs.slice(home.length + 1).split(sep).join("/") : abs;   // 화면에는 늘 / (윈도우도)
 }
 
 async function realHome(home: string): Promise<string> { return realpath(home); }

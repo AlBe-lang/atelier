@@ -40,6 +40,8 @@ try {
   </Assets>
 </PackageManifest>`);
   rmSync(out, { force: true });
-  execFileSync("zip", ["-q", "-X", "-r", out, "[Content_Types].xml", "extension.vsixmanifest", "extension"], { cwd: work });
+  const parts = ["[Content_Types].xml", "extension.vsixmanifest", "extension"];
+  if (process.platform === "win32") execFileSync("tar", ["--format", "zip", "-cf", out, ...parts], { cwd: work });   // 윈도우 10 이후 기본 tar(bsdtar)
+  else execFileSync("zip", ["-q", "-X", "-r", out, ...parts], { cwd: work });
   console.log(out);
 } finally { rmSync(work, { recursive: true, force: true }); }

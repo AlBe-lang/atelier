@@ -1,5 +1,6 @@
 // N4: 메신저 알림 (텔레그램·디스코드·슬랙). 진짜 키체인·진짜 메신저는 건드리지 않는다:
 // 가짜 `security`(임시 파일)와 가짜 fetch(요청만 기록)로 시험한다.
+import { fakeNode, pathWith, WIN } from "./helpers/fake.ts";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -24,9 +25,9 @@ if (a[0] === "delete-generic-password") { delete v[key]; fs.writeFileSync(f, JSO
 process.exit(1);
 `);
 chmodSync(join(bin, "security"), 0o755);
-writeFileSync(join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, "fake-agents", "fake-claude.ts")}" "$@"\n`);
-chmodSync(join(bin, "claude"), 0o755);
-const PATHENV = `${bin}:/usr/bin:/bin`;
+fakeNode(bin, "claude", join(import.meta.dirname, "fake-agents", "fake-claude.ts"));
+const PATHENV = pathWith(bin);
+if (WIN) process.env.AGENTDESK_SECRETS_DIR = join(root, "secrets");   // 윈도우는 진짜 DPAPI로 임시 폴더에만 저장
 const TG = "123456789:AAH" + "x".repeat(32);
 const TSDNS = "my-mac.tail-test.ts.net";
 const DC = "https://discord.com/api/webhooks/123456789012/" + "a".repeat(40);

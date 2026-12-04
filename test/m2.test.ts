@@ -1,4 +1,5 @@
 // M2: Claude 어댑터와 세션. 가짜 Claude(test/fake-agents/fake-claude.ts)로 토큰 없이 시험한다.
+import { fakeNode } from "./helpers/fake.ts";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,8 +14,7 @@ const root = mkdtempSync(join(tmpdir(), "agentdesk-m2-"));
 const home = join(root, "home"); const bin = join(root, "bin"); const argsFile = join(root, "args.json");
 mkdirSync(join(home, "에이전트작업", "빵집"), { recursive: true }); mkdirSync(bin);
 const fake = join(import.meta.dirname, "fake-agents", "fake-claude.ts");
-writeFileSync(join(bin, "claude"), `#!/bin/sh\nexport FAKE_ARGS_FILE="${argsFile}"\nexec "${process.execPath}" "${fake}" "$@"\n`);
-chmodSync(join(bin, "claude"), 0o755);
+fakeNode(bin, "claude", fake, { env: { FAKE_ARGS_FILE: argsFile } });
 
 describe("Claude 실행 옵션", () => {
   const base = { bin: "x", cwd: "/", pathEnv: "", instructions: "지시" };
