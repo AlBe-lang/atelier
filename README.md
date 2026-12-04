@@ -96,6 +96,15 @@
 **설치와 실행**
 
 ```sh
+npm install -g dure
+두레               # 또는 dure
+```
+
+서버가 켜지고 브라우저가 `http://127.0.0.1:8795`로 열려요. 끄려면 터미널에서 `Ctrl+C`를 누르세요. 새 판은 `npm update -g dure`로 받아요.
+
+**소스에서 설치하기**
+
+```sh
 git clone https://github.com/AlBe-lang/dure.git dure
 cd dure
 npm install
