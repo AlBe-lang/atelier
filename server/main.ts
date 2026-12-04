@@ -98,6 +98,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   };
   const sessions = new Sessions(homeDir, api.pathEnv, api.store, api.notifier);
   const phone = new Phone(api.store.dir, { fetchImpl: opts.pushFetch });
+  sessions.linkBase = () => (remote ? `https://${remote.st.dnsName}` : undefined);   // 휴대폰 연결이 켜져 있을 때만 메신저에 "두레에서 열기"
   sessions.onWaiting = (n, name) => { void phone.notify(t("두레"), t("확인 필요 {n}개, {name}", { n, name })).catch(() => 0); };
   // 브라우저 화면은 쿠키로, VS Code 확장처럼 브라우저가 아닌 곳은 "Authorization: Bearer 표"로 들어온다.
   // 표는 켤 때마다 새로 만들고, 나만 읽을 수 있는 접속 파일(connect.json, 600)에만 적는다

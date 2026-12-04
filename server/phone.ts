@@ -279,7 +279,7 @@ export class Phone {
   private async vapidAuth(endpoint: string): Promise<string> {
     const pub = await this.vapidKey();
     const enc = (o: unknown) => b64u(Buffer.from(JSON.stringify(o)));
-    const data = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud: new URL(endpoint).origin, exp: Math.floor(this.now() / 1000) + 12 * 3600, sub: "https://github.com/AlBe-lang/atelier" })}`;
+    const data = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud: new URL(endpoint).origin, exp: Math.floor(this.now() / 1000) + 12 * 3600, sub: "https://github.com/AlBe-lang/dure" })}`;
     const sig = sign("sha256", Buffer.from(data), { key: this.vapid!.key, dsaEncoding: "ieee-p1363" });
     return `vapid t=${data}.${b64u(sig)}, k=${pub}`;
   }

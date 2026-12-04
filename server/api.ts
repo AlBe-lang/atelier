@@ -195,7 +195,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, url: 
       const ch = nt[1] as Channel;
       if (m === "PUT" && !nt[2]) { const b = await readJson(req); await ctx.notifier.connect(ch, String(b.value ?? ""), String(b.secret ?? "")); return send(res, 200, { channels: await ctx.notifier.status() }); }
       if (m === "DELETE" && !nt[2]) { await ctx.notifier.disconnect(ch); return send(res, 200, { channels: await ctx.notifier.status() }); }
-      if (m === "POST" && nt[2]) { await ctx.notifier.send(ch, t("[두레] 시험으로 보낸 알림이에요. 잘 왔다면 연결이 끝났어요.")); return send(res, 200, { ok: true }); }
+      if (m === "POST" && nt[2]) { await ctx.notifier.send(ch, { kind: "test", title: t("시험으로 보낸 알림이에요"), line: t("잘 왔다면 연결이 끝났어요."), items: [] }); return send(res, 200, { ok: true }); }
     }
 
     // 편집기로 열기 (VS Code · Cursor). 찾은 것만 알려 주고, 실행 경로는 돌려주지 않는다

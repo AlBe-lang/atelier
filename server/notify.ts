@@ -88,18 +88,18 @@ export class Notifier {
     if (ch === "kakao") for (const n of ["msg:kakao-key", "msg:kakao-secret", "msg:kakao-refresh", "msg:kakao-exp"]) await deleteSecret(n, this.pathEnv);
   }
 
-  /** 한 채널로 보내기. 실패하면 이유를 던진다 */
-  async send(ch: Channel, text: string): Promise<void> {
-    if (ch === "kakao") return this.sendKakao(text);
+  /** 한 채널로 보내기. 메신저마다 모양만 다르고 내용은 같다 (PRD 16.8). 실패하면 이유를 던진다 */
+  async send(ch: Channel, note: Note): Promise<void> {
+    if (ch === "kakao") return this.sendKakao(note);
     const key = await getSecret(`msg:${ch}`, this.pathEnv);
     if (!key) throw new NotifyError(400, t("{channel}가 연결돼 있지 않아요.", { channel: NAME(ch) }));
     let r;
     if (ch === "telegram") {
       const chat = await getSecret("msg:telegram-chat", this.pathEnv);
       if (!chat) throw new NotifyError(400, t("텔레그램 대화방을 아직 찾지 못했어요. 봇에게 말을 건 뒤 다시 연결해 주세요."));
-      r = await this.req(`https://api.telegram.org/bot${key}/sendMessage`, { chat_id: chat, text, disable_web_page_preview: true });
-    } else if (ch === "discord") r = await this.req(key, { content: text, allowed_mentions: { parse: [] } });
-    else r = await this.req(key, { text });
+      r = await this.req(`https://api.telegram.org/bot${key}/sendMessage`, { chat_id: chat, ...telegramBody(note) });
+    } else if (ch === "discord") r = await this.req(key, discordBody(note));
+    else r = await this.req(key, slackBody(note));
     if (!r.ok) throw new NotifyError(502, t("{channel}로 보내지 못했어요 (응답 {status}).", { channel: NAME(ch), status: r.status }));
   }
 
@@ -145,27 +145,137 @@ export class Notifier {
     await this.saveKakaoTokens(r.json);
     return String(r.json.access_token);
   }
-  private async sendKakao(text: string) {
+  private async sendKakao(note: Note) {
     const token = await this.kakaoToken();
-    const tpl = { object_type: "text", text: text.slice(0, 200), link: { web_url: "http://127.0.0.1", mobile_web_url: "http://127.0.0.1" } };
+    const tpl = kakaoTemplate(note);
     const r = await this.req("https://kapi.kakao.com/v2/api/talk/memo/default/send", undefined, "POST", { form: { template_object: JSON.stringify(tpl) }, bearer: token });
     if (!r.ok) throw new NotifyError(502, t("카카오톡으로 보내지 못했어요 (응답 {status}). 동의항목 '카카오톡 메시지 전송'을 확인해 주세요.", { status: r.status }));
   }
 
   /** 연결된 모든 채널로 (하나가 실패해도 나머지는 보낸다). 보낸 채널 수 */
-  async broadcast(text: string): Promise<number> {
+  async broadcast(note: Note): Promise<number> {
     const st = await this.status();
     let n = 0;
-    await Promise.all(CHANNELS.filter((c) => st[c]).map((c) => this.send(c, text).then(() => n++).catch(() => {})));
+    await Promise.all(CHANNELS.filter((c) => st[c]).map((c) => this.send(c, note).then(() => n++).catch(() => {})));
     return n;
   }
 }
 
-/** 보내는 글: 사실만. 폴더 이름·에이전트 이름 정도 */
-export function messageFor(kind: "done" | "waiting" | "error", agentName: string, folder: string): string {
-  const where = folder.split(/[\\/]/).pop() || folder;   // 맥 · 윈도우 경로 모두
-  const p = { where, agent: agentName, ga: "가" };   // 조사는 따로 넘겨서 번역할 때 뺄 수 있게
-  return kind === "done" ? t("[두레] {where} 폴더의 {agent}{ga} 일을 끝냈어요.", p)
-    : kind === "waiting" ? t("[두레] {where} 폴더의 {agent}{ga} 내 확인을 기다려요.", p)
-    : t("[두레] {where} 폴더의 {agent}에서 문제가 생겼어요.", p);
+// ---------- 알림 모양 (PRD 16.8): 제목 · 한 줄 · 항목 · 단추. 대화 내용 · 명령 · 파일 내용 · 전체 경로는 넣지 않는다 ----------
+export type NoteKind = "waiting" | "done" | "error" | "test";
+export interface Note {
+  kind: NoteKind;
+  title: string;
+  line: string;
+  items: [string, string][];
+  url?: string;       // 휴대폰 연결이 켜져 있을 때만 (내 Tailscale 주소)
+  summary?: string;   // "한 줄 요약 같이 보내기"를 켰을 때만
+}
+const EMOJI: Record<NoteKind, string> = { waiting: "🟠", done: "🟢", error: "🔴", test: "🔵" };
+const COLOR: Record<NoteKind, number> = { waiting: 0xfdba7f, done: 0x3ba55d, error: 0xe5484d, test: 0x6f5bc4 };
+
+/** 폴더 이름만 (맥 · 윈도우 경로 모두) */
+export const folderName = (folder: string): string => folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+
+/** 걸린 시간: "1분 안" · "12분" · "1시간 5분" */
+export function took(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (m < 1) return t("1분 안");
+  return m < 60 ? t("{m}분", { m }) : t("{h}시간 {m}분", { h: Math.floor(m / 60), m: m % 60 });
+}
+
+export function noteFor(kind: "waiting" | "done" | "error", f: { title: string; agent: string; folder: string; waiting?: number; ms?: number; url?: string; summary?: string }): Note {
+  const items: [string, string][] = [[t("대화"), f.title || f.agent], [t("폴더"), folderName(f.folder)]];
+  if (kind === "waiting") items.push([t("기다리는 확인"), t("{n}개", { n: f.waiting || 1 })]);
+  if (kind === "done" && f.ms !== undefined) items.push([t("걸린 시간"), took(f.ms)]);
+  items.push([t("에이전트"), f.agent]);
+  const p = { agent: f.agent, ga: "가" };   // 조사는 따로 넘겨서 번역할 때 뺄 수 있게
+  return {
+    kind, items, url: f.url, summary: kind === "error" ? undefined : f.summary,
+    title: kind === "done" ? t("일을 끝냈어요") : kind === "waiting" ? t("확인이 필요해요") : t("문제가 생겼어요"),
+    line: kind === "done" ? t("{agent}{ga} 일을 끝냈어요.", p) : kind === "waiting" ? t("{agent}{ga} 내 확인을 기다려요.", p) : t("자세한 내용은 두레에서 확인해 주세요."),
+  };
+}
+
+/** 1분 안에 같은 종류가 여러 개 → 하나로 */
+export function mergeNotes(list: Note[]): Note {
+  const k = list[0].kind, n = list.length;
+  const col = (label: string) => list.map((x) => x.items.find((i) => i[0] === label)?.[1] ?? "").filter(Boolean).join(" · ");
+  return {
+    kind: k, url: list.find((x) => x.url)?.url?.replace(/#.*$/, ""),
+    title: k === "done" ? t("대화 {n}개가 일을 끝냈어요", { n }) : k === "waiting" ? t("확인이 필요한 대화가 {n}개예요", { n }) : t("대화 {n}개에서 문제가 생겼어요", { n }),
+    line: t("1분 안에 생긴 것을 모았어요."),
+    items: [[t("대화"), col(t("대화"))], [t("폴더"), col(t("폴더"))]],
+  };
+}
+
+/** 같은 종류는 1분에 한 번: 처음 것은 바로, 그 뒤 1분 안에 온 것은 1분이 차면 한꺼번에 */
+export class Gather {
+  private out: (n: Note) => void;
+  private gap: number;
+  private now: () => number;
+  private last = new Map<NoteKind, number>();
+  private wait = new Map<NoteKind, { notes: Note[]; timer: ReturnType<typeof setTimeout> }>();
+  constructor(out: (n: Note) => void, gap = 60_000, now: () => number = Date.now) { this.out = out; this.gap = gap; this.now = now; }
+  push(n: Note) {
+    const w = this.wait.get(n.kind);
+    if (w) { w.notes.push(n); return; }
+    const since = this.now() - (this.last.get(n.kind) ?? -Infinity);
+    if (since >= this.gap) { this.last.set(n.kind, this.now()); this.out(n); return; }
+    const timer = setTimeout(() => this.flush(n.kind), this.gap - since);
+    timer.unref?.();
+    this.wait.set(n.kind, { notes: [n], timer });
+  }
+  flush(k: NoteKind) {
+    const w = this.wait.get(k);
+    if (!w) return;
+    this.wait.delete(k); clearTimeout(w.timer);
+    this.last.set(k, this.now());
+    this.out(w.notes.length === 1 ? w.notes[0] : mergeNotes(w.notes));
+  }
+  close() { for (const w of this.wait.values()) clearTimeout(w.timer); this.wait.clear(); }
+}
+
+const BRAND = () => t("두레");
+const OPEN = () => t("두레에서 열기");
+const SUM = (s: string) => t("요약: {text}", { text: s });
+
+/** 글자만 (카카오톡 · 미리보기용) */
+export function plainText(n: Note): string {
+  return [`[${BRAND()}] ${n.title}`, n.line, ...(n.summary ? [SUM(n.summary)] : []), "", ...n.items.map(([a, b]) => `${a}: ${b}`)].join("\n");
+}
+
+const escSlack = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export function slackBody(n: Note) {
+  const blocks: unknown[] = [
+    { type: "header", text: { type: "plain_text", text: `${EMOJI[n.kind]} ${n.title}`.slice(0, 150), emoji: true } },
+    { type: "section", text: { type: "mrkdwn", text: escSlack(n.line + (n.summary ? "\n" + SUM(n.summary) : "")) } },
+  ];
+  if (n.items.length) blocks.push({ type: "section", fields: n.items.slice(0, 10).map(([a, b]) => ({ type: "mrkdwn", text: `*${escSlack(a)}*\n${escSlack(b)}`.slice(0, 2000) })) });
+  if (n.url) blocks.push({ type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: OPEN() }, url: n.url }] });
+  blocks.push({ type: "context", elements: [{ type: "plain_text", text: BRAND() }] });
+  return { text: `${n.title} · ${n.line}`, blocks };   // text: 알림 미리보기 글
+}
+
+const escMd = (s: string) => s.replace(/([\\*_~`|>\[\]()#-])/g, "\\$1");
+export function discordBody(n: Note) {
+  const desc = [escMd(n.line), ...(n.summary ? [escMd(SUM(n.summary))] : []), ...(n.url ? ["", `[${escMd(OPEN())} →](${n.url})`] : [])].join("\n");
+  return {
+    allowed_mentions: { parse: [] },   // @everyone 같은 호출이 울리지 않게
+    embeds: [{ title: n.title.slice(0, 256), description: desc.slice(0, 4000), color: COLOR[n.kind], ...(n.url ? { url: n.url } : {}),
+      fields: n.items.slice(0, 25).map(([a, b]) => ({ name: a.slice(0, 256), value: (b || "-").slice(0, 1024), inline: true })), footer: { text: BRAND() } }],
+  };
+}
+
+const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export function telegramBody(n: Note) {
+  const text = [`<b>${EMOJI[n.kind]} ${escHtml(n.title)}</b>`, escHtml(n.line), ...(n.summary ? [`<i>${escHtml(SUM(n.summary))}</i>`] : []), "",
+    ...n.items.map(([a, b]) => `<b>${escHtml(a)}</b> ${escHtml(b)}`)].join("\n");
+  return { text: text.slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true, ...(n.url ? { reply_markup: { inline_keyboard: [[{ text: OPEN(), url: n.url }]] } } : {}) };
+}
+
+/** 카카오 기본 텍스트 템플릿: 글 200자 + 단추 하나. 단추 주소의 도메인은 카카오 앱의 "웹 도메인"에 등록돼 있어야 열린다 */
+export function kakaoTemplate(n: Note) {
+  const link = n.url ?? "http://127.0.0.1";
+  return { object_type: "text", text: plainText(n).slice(0, 200), link: { web_url: link, mobile_web_url: link }, ...(n.url ? { button_title: OPEN() } : {}) };
 }

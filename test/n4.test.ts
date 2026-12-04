@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { request } from "node:http";
 import WebSocket from "ws";
 import { startServer, type Running } from "../server/main.ts";
-import { allowedUrl, checkValue, messageFor } from "../server/notify.ts";
+import { allowedUrl, checkValue, noteFor } from "../server/notify.ts";
 
 const root = mkdtempSync(join(tmpdir(), "agentdesk-n4-"));
 const home = join(root, "home"); const bin = join(root, "bin"); const data = join(root, "data"); const vault = join(root, "vault.json");
@@ -28,6 +28,7 @@ writeFileSync(join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${joi
 chmodSync(join(bin, "claude"), 0o755);
 const PATHENV = `${bin}:/usr/bin:/bin`;
 const TG = "123456789:AAH" + "x".repeat(32);
+const TSDNS = "my-mac.tail-test.ts.net";
 const DC = "https://discord.com/api/webhooks/123456789012/" + "a".repeat(40);
 
 describe("모양 확인", () => {
@@ -51,7 +52,9 @@ describe("모양 확인", () => {
     assert.ok(!allowedUrl("http://api.telegram.org/x"));
   });
   test("보내는 글은 사실만", () => {
-    assert.equal(messageFor("done", "Codex", "~/에이전트작업/빵집"), "[두레] 빵집 폴더의 Codex가 일을 끝냈어요.");
+    const n = noteFor("done", { title: "메뉴판", agent: "Codex", folder: "~/에이전트작업/빵집" });
+    assert.equal(n.title, "일을 끝냈어요");
+    assert.deepEqual(n.items, [["대화", "메뉴판"], ["폴더", "빵집"], ["에이전트", "Codex"]], "폴더는 이름만");
   });
 });
 
@@ -67,7 +70,15 @@ describe("서버", () => {
       if (url === "https://kauth.kakao.com/oauth/token") return { ok: true, status: 200, json: async () => ({ access_token: body.grant_type === "refresh_token" ? "acc-2" : "acc-1", refresh_token: "ref-1", expires_in: 21599 }) };
       return { ok: true, status: 200, json: async () => ({ ok: true }) };
     };
-    run = await startServer({ port: 0, token: TOKEN, webDir: root, homeDir: home, dataDir: data, pathEnv: PATHENV, fetchImpl });
+    // 가짜 tailscale (진짜는 건드리지 않음): 휴대폰 연결을 켜면 메신저 알림에 "두레에서 열기" 주소가 붙는다
+    let proxy = "";
+    const tailscale = async (args: string[]) => {
+      if (args[0] === "status") return { code: 0, stdout: JSON.stringify({ BackendState: "Running", CertDomains: [TSDNS], Self: { DNSName: TSDNS + ".", UserID: 1 }, User: { "1": { LoginName: "me@example.com" } } }) };
+      if (args[0] === "serve" && args[1] === "status") return { code: 0, stdout: proxy ? JSON.stringify({ TCP: { "443": {} }, Web: { [TSDNS + ":443"]: { Handlers: { "/": { Proxy: proxy } } } } }) : "{}" };
+      if (args[0] === "serve") { proxy = args.includes("off") ? "" : args[args.length - 1]; return { code: 0, stdout: "" }; }
+      return { code: 1, stdout: "" };
+    };
+    run = await startServer({ port: 0, token: TOKEN, webDir: root, homeDir: home, dataDir: data, pathEnv: PATHENV, fetchImpl, phonePort: 0, tailscale });
   });
   after(async () => { await run.close(); });
   const call = (method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> => new Promise((ok, fail) => {
@@ -86,7 +97,7 @@ describe("서버", () => {
     assert.ok(!JSON.stringify(r.json).includes("webhooks"), "주소는 화면으로 안 감");
     assert.equal((await call("POST", "/api/notify/discord/test")).status, 200);
     const last = sent.at(-1)!;
-    assert.equal(last.url, DC); assert.match(last.body.content, /시험으로 보낸 알림/);
+    assert.equal(last.url, DC); assert.match(last.body.embeds[0].title, /시험으로 보낸 알림/);
     assert.deepEqual(last.body.allowed_mentions, { parse: [] }, "@everyone 같은 호출이 울리지 않게");
     for (const name of ["settings.json", "config.json"]) { const p = join(data, name); assert.ok(!existsSync(p) || !readFileSync(p, "utf8").includes("webhooks"), `${name}엔 없음`); }
   });
@@ -115,10 +126,14 @@ describe("서버", () => {
     await wait(() => sent.length >= before + 2);
     const news = sent.slice(before);
     assert.equal(news.length, 2, "디스코드·텔레그램");
+    const dc = news.find((n) => n.url === DC)!.body, tg = news.find((n) => n.url.includes("telegram"))!.body;
+    assert.equal(dc.embeds[0].title, "일을 끝냈어요");
+    assert.deepEqual(dc.embeds[0].fields.map((f: any) => f.name), ["대화", "폴더", "걸린 시간", "에이전트"]);
+    assert.equal(dc.embeds[0].fields[1].value, "빵집");
+    assert.match(tg.text, /<b>🟢 일을 끝냈어요<\/b>\nClaude Code가 일을 끝냈어요\./); assert.equal(tg.parse_mode, "HTML");
     for (const n of news) {
-      const text = n.body.content ?? n.body.text;
-      assert.equal(text, "[두레] 빵집 폴더의 Claude Code가 일을 끝냈어요.");
       assert.ok(!JSON.stringify(n.body).includes("비밀 메뉴"), "대화 내용은 안 보냄");
+      assert.ok(!/요약|reply_markup|"url"/.test(JSON.stringify(n.body)), "요약 · 단추는 기본으로 없음 (휴대폰 연결 꺼짐)");
     }
     await call("PUT", "/api/settings", { settings: { notifyDone: false } });
     const before2 = sent.length;
@@ -126,6 +141,16 @@ describe("서버", () => {
     await wait(() => got.filter((m) => m.e?.status === "done").length >= 2);
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(sent.length, before2, "끝남 알림을 끄면 보내지 않음");
+    // 휴대폰 연결을 켜면 "두레에서 열기"가 그 대화로 (내 Tailscale 주소)
+    assert.equal((await call("POST", "/api/phone/on")).status, 200);
+    const before3 = sent.length;
+    ws.send(JSON.stringify({ t: "send", paneId: "b1", text: "dist 지워줘" }));
+    await wait(() => sent.length >= before3 + 2);
+    const tgw = sent.slice(before3).find((n) => n.url.includes("telegram"))!.body;
+    assert.match(tgw.text, /확인이 필요해요/); assert.match(tgw.text, /<b>기다리는 확인<\/b> 1개/);
+    assert.deepEqual(tgw.reply_markup.inline_keyboard, [[{ text: "두레에서 열기", url: `https://${TSDNS}/#pane=b1` }]]);
+    assert.ok(!tgw.text.includes("지워줘"), "부탁 글은 안 보냄");
+    await call("POST", "/api/phone/off");
     ws.close();
   });
 

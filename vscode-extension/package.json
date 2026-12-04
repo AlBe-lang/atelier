@@ -1,27 +1,27 @@
 {
   "name": "dure",
   "displayName": "두레 Dure",
-  "description": "VS Code 옆 패널에서 두레 대화를 보고, 부탁하고, 권한을 허용해요. 내 컴퓨터에서 켠 두레에 연결해요.",
+  "description": "%description%",
   "version": "0.1.0",
   "publisher": "albe-lang",
   "license": "MIT",
   "icon": "media/icon.png",
-  "repository": { "type": "git", "url": "https://github.com/AlBe-lang/atelier" },
+  "repository": { "type": "git", "url": "https://github.com/AlBe-lang/dure" },
   "engines": { "vscode": "^1.95.0" },
   "categories": ["AI", "Other"],
   "main": "./extension.js",
   "activationEvents": ["onStartupFinished"],
   "contributes": {
     "viewsContainers": {
-      "activitybar": [{ "id": "dure", "title": "두레", "icon": "media/activity.png" }]
+      "activitybar": [{ "id": "dure", "title": "%dure%", "icon": "media/activity.png" }]
     },
     "views": {
-      "dure": [{ "type": "webview", "id": "dure.panel", "name": "두레" }]
+      "dure": [{ "type": "webview", "id": "dure.panel", "name": "%dure%" }]
     },
     "commands": [
-      { "command": "dure.newChat", "title": "새 대화", "category": "두레", "icon": "$(add)" },
-      { "command": "dure.openInBrowser", "title": "두레에서 열기", "category": "두레", "icon": "$(link-external)" },
-      { "command": "dure.start", "title": "두레 켜기", "category": "두레" }
+      { "command": "dure.newChat", "title": "%newChat%", "category": "%dure%", "icon": "$(add)" },
+      { "command": "dure.openInBrowser", "title": "%openInBrowser%", "category": "%dure%", "icon": "$(link-external)" },
+      { "command": "dure.start", "title": "%start%", "category": "%dure%" }
     ],
     "menus": {
       "view/title": [
@@ -30,12 +30,12 @@
       ]
     },
     "configuration": {
-      "title": "두레",
+      "title": "%dure%",
       "properties": {
         "dure.connectFile": {
           "type": "string",
           "default": "",
-          "description": "두레 접속 파일 위치. 비워 두면 ~/.agentdesk/connect.json"
+          "description": "%connectFile%"
         }
       }
     }

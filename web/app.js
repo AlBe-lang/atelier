@@ -12,7 +12,7 @@
     theme: "system", font: "system", size: 14, leading: 1.55, density: "cozy", cAccent: "#1f1c2e",
     visual: "diagram", when: "auto", reduceMotion: false, agentColors: {}, agentAuth: {}, agentPerm: {}, customAgents: [],
     tourDone: false,   // 처음 켰을 때 사용 안내를 봤는지 (PRD 16.1)
-    notifyDone: true, notifyWait: true, notifySound: false, notifyWhen: "away", notifyContent: "fact", channels: {},
+    notifyDone: true, notifyWait: true, notifySound: false, notifyWhen: "away", notifyContent: "fact", notifySummary: false, channels: {},
     layout: { groups: [], pg: {} },
     rules: M.rules,   // 모든 에이전트에게 하는 말 (새로 여는 창부터)   // 묶음 구성 (어떤 창이 어떤 묶음인지). 서버로 켰을 때만 씀
     lang: "",   // 화면 언어. 비워 두면 컴퓨터 설정 따르기
@@ -678,6 +678,15 @@
       const n = +String(g.id).replace(/\D/g, ""); if (n >= state.nextId) state.nextId = n + 1;
     }
   }
+  /** 메신저 알림의 "두레에서 열기" (주소 끝 #pane=…): 그 대화로 바로 간다. 주소에서는 지운다 */
+  function openFromHash() {
+    const want = /^#pane=([A-Za-z0-9_-]{1,40})$/.exec(location.hash);
+    if (!want) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    const q = findPane(want[1]);
+    if (q) { state.view = openOf(q); state.maxId = null; }
+  }
+  addEventListener("hashchange", () => { if (location.hash.startsWith("#pane=")) { openFromHash(); render(); } });
   function go(view) { state.view = view; state.maxId = null; closeSide(); render(); $("#main").scrollTop = 0; }
 
   /* ---------- 가짜 에이전트 동작 ---------- */
@@ -843,6 +852,7 @@
         p.resting = !s.running;
         if (!s.running && p.status !== "error") p.status = "done";
       }
+      openFromHash();
       return render();
     }
     if (d.t === "groups") {
@@ -1355,7 +1365,7 @@
     { id: "discord", name: "디스코드", ph: "https://discord.com/api/webhooks/…", guide: ["알림 받을 채널의 설정 → 연동 → Webhooks → 새 Webhook을 만들어요.", "'Copy Webhook URL'을 눌러 아래에 붙여 넣어요."] },
     { id: "slack", name: "슬랙", ph: "https://hooks.slack.com/services/…", guide: ["api.slack.com/apps 에서 앱을 만들고 Incoming Webhooks를 켜요.", "알림 받을 채널을 고르고 받은 주소를 아래에 붙여 넣어요."] },
     { id: "kakao", name: "카카오톡", ph: "REST API 키 (32자리)", note: "카톡 '나와의 채팅'에 쌓여서 폰 알림이 안 울릴 수 있어요.",
-      guide: ["developers.kakao.com 에서 내 애플리케이션을 만들어요.", () => t("카카오 로그인을 켜고 Redirect URI에 {origin}/oauth/kakao 를 등록, 동의항목 '카카오톡 메시지 전송'을 켜요.", { origin: location.origin }), "REST API 키와, 그 키 수정 화면의 '클라이언트 시크릿 → 카카오 로그인' 코드를 붙여 넣고 '카카오 로그인'을 눌러요."] },
+      guide: ["developers.kakao.com 에서 내 애플리케이션을 만들어요.", () => t("카카오 로그인을 켜고 Redirect URI에 {origin}/oauth/kakao 를 등록, 동의항목 '카카오톡 메시지 전송'을 켜요.", { origin: location.origin }), "REST API 키와, 그 키 수정 화면의 '클라이언트 시크릿 → 카카오 로그인' 코드를 붙여 넣고 '카카오 로그인'을 눌러요.", "\"두레에서 열기\" 단추를 쓰려면 앱 설정 → 플랫폼 → Web 사이트 도메인에 휴대폰 연결 주소(https://….ts.net)를 등록해요."] },
   ];
   let kakaoKey = false;   // REST API 키를 저장했는지 (로그인 버튼을 보일지)
   let msgState = null;

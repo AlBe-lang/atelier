@@ -9,6 +9,8 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const I18N = require("./media/i18n.js");
+const t = I18N.make(I18N.pick(vscode.env.language));   // VS Code 표시 언어
 
 const PANE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -96,9 +98,9 @@ class Dure {
       const st = [...s.log].reverse().find((e) => e.type === "status");
       if (st && st.status === "waiting") n++;
     }
-    if (this.view) this.view.badge = n ? { value: n, tooltip: `확인 필요 ${n}` } : undefined;
-    if (!this.state.connected) { this.status.text = "$(circle-outline) 두레: 꺼짐"; }
-    else this.status.text = n ? `$(bell-dot) 두레: 확인 필요 ${n}` : "$(check) 두레";
+    if (this.view) this.view.badge = n ? { value: n, tooltip: t("확인 필요 {n}", { n }) } : undefined;
+    if (!this.state.connected) { this.status.text = "$(circle-outline) " + t("두레: 꺼짐"); }
+    else this.status.text = n ? "$(bell-dot) " + t("두레: 확인 필요 {n}", { n }) : "$(check) " + t("두레");
     this.status.show();
   }
 
@@ -124,10 +126,10 @@ class Dure {
     const dir = folder === "~" ? home : folder.startsWith("~/") ? path.join(home, folder.slice(2)) : folder;
     if (!path.isAbsolute(dir) || path.isAbsolute(file) || /(^|[\\/])\.\.([\\/]|$)/.test(file) || /[\0\r\n]/.test(file)) return;
     let real;
-    try { real = fs.realpathSync(dir); } catch { return vscode.window.showWarningMessage("대화 폴더를 찾지 못했어요."); }
+    try { real = fs.realpathSync(dir); } catch { return vscode.window.showWarningMessage(t("대화 폴더를 찾지 못했어요.")); }
     let hit = path.join(real, file);
     if (!fs.existsSync(hit) || !fs.statSync(hit).isFile()) hit = findByName(real, path.basename(file), 4, { n: 2000 });
-    if (!hit) return vscode.window.showWarningMessage(`${path.basename(file)} 파일을 찾지 못했어요.`);
+    if (!hit) return vscode.window.showWarningMessage(t("{name} 파일을 찾지 못했어요.", { name: path.basename(file) }));
     const r = fs.realpathSync(hit);
     if (r !== real && !r.startsWith(real + path.sep)) return;
     await vscode.window.showTextDocument(vscode.Uri.file(r), { preview: false });
@@ -147,8 +149,8 @@ class Dure {
     await new Promise((done) => {
       let p;
       try { p = spawn(cmd, ["--no-open"], { detached: true, stdio: "ignore", env: { ...process.env, PATH }, windowsHide: true, shell: false }); }
-      catch { vscode.window.showErrorMessage("두레를 켜지 못했어요. 터미널에서 dure를 입력해 켜 주세요."); return done(); }
-      p.once("error", () => { vscode.window.showErrorMessage("두레를 켜지 못했어요. 터미널에서 dure를 입력해 켜 주세요."); done(); });
+      catch { vscode.window.showErrorMessage(t("두레를 켜지 못했어요. 터미널에서 dure를 입력해 켜 주세요.")); return done(); }
+      p.once("error", () => { vscode.window.showErrorMessage(t("두레를 켜지 못했어요. 터미널에서 dure를 입력해 켜 주세요.")); done(); });
       p.once("spawn", () => { p.unref(); done(); });
     });
     for (let i = 0; i < 40; i++) { if (readConnect()) return this.connect(); await new Promise((r) => setTimeout(r, 250)); }
@@ -158,8 +160,8 @@ class Dure {
   async newChat() {
     if (!this.state.connected) return this.start();
     const talk = this.state.agents.filter((a) => a.talk);
-    if (!talk.length) return vscode.window.showWarningMessage("대화할 수 있는 에이전트가 없어요. 두레의 에이전트 관리에서 확인해 주세요.");
-    const pick = talk.length === 1 ? talk[0] : (await vscode.window.showQuickPick(talk.map((a) => ({ label: a.name, a })), { placeHolder: "에이전트" }))?.a;
+    if (!talk.length) return vscode.window.showWarningMessage(t("대화할 수 있는 에이전트가 없어요. 두레의 에이전트 관리에서 확인해 주세요."));
+    const pick = talk.length === 1 ? talk[0] : (await vscode.window.showQuickPick(talk.map((a) => ({ label: a.name, a })), { placeHolder: t("에이전트") }))?.a;
     if (!pick) return;
     const home = fs.realpathSync(os.homedir());
     let folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -182,10 +184,10 @@ class Dure {
     view.webview.options = { enableScripts: true, localResourceRoots: [media] };
     const nonce = crypto.randomBytes(16).toString("base64");
     const u = (f) => view.webview.asWebviewUri(vscode.Uri.joinPath(media, f));
-    view.webview.html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
+    view.webview.html = `<!doctype html><html lang="${String(vscode.env.language).replace(/[^A-Za-z-]/g, "")}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; img-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="${u("panel.css")}"></head>
-<body><main id="app"></main><script nonce="${nonce}" src="${u("panel.js")}"></script></body></html>`;
+<body><main id="app"></main><script nonce="${nonce}" src="${u("i18n.js")}"></script><script nonce="${nonce}" src="${u("panel.js")}"></script></body></html>`;
     view.webview.onDidReceiveMessage((m) => this.fromView(m));
     view.onDidDispose(() => { if (this.view === view) this.view = null; });
     this.updateCount();

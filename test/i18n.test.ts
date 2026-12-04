@@ -4,13 +4,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addServerDict, setServerLang, t } from "../server/i18n.ts";
-import { messageFor } from "../server/notify.ts";
+import { noteFor } from "../server/notify.ts";
 
 test("기본은 한국어, 자리 채우기", () => {
   setServerLang("ko");
   assert.equal(t("없는 API예요."), "없는 API예요.");
   assert.equal(t("{port}번 포트를 이미 다른 프로그램이 쓰고 있어요.", { port: 8795 }), "8795번 포트를 이미 다른 프로그램이 쓰고 있어요.");
-  assert.equal(messageFor("done", "Codex", "/Users/me/빵집"), "[두레] 빵집 폴더의 Codex가 일을 끝냈어요.");
+  assert.equal(noteFor("done", { title: "", agent: "Codex", folder: "/Users/me/빵집" }).line, "Codex가 일을 끝냈어요.");
 });
 
 test("사전에 없으면 한국어로 돌아온다", () => {
@@ -29,12 +29,12 @@ test("모르는 언어는 한국어", () => {
 
 test("사전에 있는 말은 번역한다 (자리·조사 포함)", () => {
   addServerDict("ja", { "시험용 말": "テスト" });
-  addServerDict("en", { "[두레] {where} 폴더의 {agent}{ga} 일을 끝냈어요.": "[Dure] {agent} finished in the {where} folder." });
+  addServerDict("en", { "{agent}{ga} 일을 끝냈어요.": "{agent} finished." });
   setServerLang("en");
   assert.equal(t("시험용 말"), "test words");
   assert.equal(t("시험용 말", undefined, "ja"), "テスト");
   assert.equal(t("시험용 말", undefined, "ko"), "시험용 말");
-  assert.equal(messageFor("done", "Codex", "/Users/me/bakery"), "[Dure] Codex finished in the bakery folder.");
+  assert.equal(noteFor("done", { title: "", agent: "Codex", folder: "/Users/me/bakery" }).line, "Codex finished.");
   setServerLang("ko");
 });
 
@@ -42,5 +42,5 @@ test("열쇠 목록: 겹치지 않는 문자열 배열", () => {
   const keys = JSON.parse(readFileSync(join(import.meta.dirname, "..", "server", "i18n", "keys-server.json"), "utf8"));
   assert.ok(Array.isArray(keys) && keys.length > 0 && keys.every((k: unknown) => typeof k === "string"));
   assert.equal(new Set(keys).size, keys.length);
-  assert.ok(keys.includes("[두레] {where} 폴더의 {agent}{ga} 일을 끝냈어요."));
+  assert.ok(keys.includes("{agent}{ga} 일을 끝냈어요."));
 });

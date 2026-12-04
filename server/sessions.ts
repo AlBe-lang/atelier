@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto";
 import { classify, type Classified } from "./permissions.ts";
 import type { Store } from "./store.ts";
 import { API_KEY_ENV, getSecret } from "./secrets.ts";
-import { messageFor, type Notifier } from "./notify.ts";
+import { Gather, noteFor, type Note, type Notifier } from "./notify.ts";
 import { t } from "./i18n.ts";
 import { canHandoff, changedFiles, cleanGroups, digest, digestLine, fixRequest, lastAnswer, LIMIT, parseReview, reviewRequest, roleLine, roleOf, type Group, type Role, type Run } from "./groups.ts";
 
@@ -53,6 +53,7 @@ interface Session {
   asked: Map<string, Classified>;   // 답을 기다리는 권한 질문 (분류 결과)
   saveTimer?: ReturnType<typeof setTimeout>;
   notified?: string;   // 마지막으로 메신저에 알린 상태 (같은 상태를 두 번 보내지 않게)
+  workSince?: number;  // 이번 일을 시작한 때 (메신저 "걸린 시간")
   status?: string;     // 마지막 상태 (묶음의 차례·넘기기에 씀)
   runPerm?: StartOptions["permMode"];   // 지금 프로세스가 실행된 권한 방식 (역할이 바뀌면 다시 실행)
   restartAfter?: boolean;               // 일이 끝나면 다시 실행 (역할이 바뀌었는데 일하는 중이었음)
@@ -60,6 +61,19 @@ interface Session {
   seen: Record<string, number>;         // 묶음의 다른 창 기록을 어디까지 알려 줬는지
   viaPhone: Set<string>;                // 휴대폰에서 답한 권한 질문 (기록에 "휴대폰에서"로 남김)
   lastRole?: string;                    // 마지막으로 알려 준 역할 (바뀔 때만 다시 알림)
+}
+
+/** 에이전트가 마지막에 한 말의 첫 줄 (80자). "한 줄 요약 같이 보내기"를 켰을 때만 쓴다 */
+export function lastSaid(log: AgentEvent[]): string | undefined {
+  let text = "";
+  for (let i = log.length - 1; i >= 0; i--) {
+    const e = log[i];
+    if (e.type === "text") text = e.delta + text;
+    else if (e.type === "message-start" && text.trim()) break;
+    else if (e.type === "you") break;
+  }
+  const line = text.split("\n").map((l) => l.replace(/[\u0000-\u001f\u007f]+/g, " ").trim()).find(Boolean);
+  return line ? (line.length > 80 ? line.slice(0, 79) + "…" : line) : undefined;
 }
 
 const PANE_ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -86,6 +100,10 @@ export class Sessions {
   private remotes = new WeakMap<WebSocket, { id: string; did: (action: string) => void }>();
   /** 확인이 필요해졌을 때 (휴대폰 알림). 개수와 이름만 넘긴다 */
   onWaiting?: (count: number, name: string) => void;
+  /** 메신저 알림의 "두레에서 열기" 주소 (휴대폰 연결이 켜져 있을 때만, 내 Tailscale 주소) */
+  linkBase?: () => string | undefined;
+  /** 같은 종류의 메신저 알림은 1분에 한 번 (그 사이 것은 모아서) */
+  private gather = new Gather((n) => { void this.notifier?.broadcast(n).catch(() => 0); });
   private homeDir: string;
   private pathEnv: string;
   private store: Store | null;
@@ -251,7 +269,8 @@ export class Sessions {
     this.announce();
     const maker = this.map.get(g.maker);
     if (maker) this.record(maker, { type: "note", text: t("Handoff 상한({rounds}번·토큰 {tokens})에 닿아 멈췄어요. 계속하려면 프로젝트 위쪽의 '계속하기'를 눌러 주세요.", { rounds: LIMIT.rounds, tokens: LIMIT.tokens.toLocaleString("ko-KR") }) });
-    void this.notifier?.broadcast(t("[두레] {name} 프로젝트가 handoff 상한에 닿아 멈췄어요. 계속할지 골라 주세요.", { name: g.name })).catch(() => 0);
+    const note: Note = { kind: "waiting", title: t("프로젝트가 멈췄어요"), line: t("{name} 프로젝트가 handoff 상한에 닿아 멈췄어요. 계속할지 골라 주세요.", { name: g.name }), items: [[t("프로젝트"), g.name]], url: this.linkBase?.() };
+    void this.notifier?.broadcast(note).catch(() => 0);
   }
 
   /** 만들기 담당이 끝남 → 검토 담당들에게 넘김 */
@@ -513,15 +532,23 @@ export class Sessions {
 
   /** 끝남·확인 필요·문제를 메신저로 (연결된 채널이 있고, 설정에서 켜 둔 것만). 사실만 보낸다 */
   private async toMessenger(s: Session, status: string) {
-    if (status === "working") { s.notified = undefined; return; }
+    if (status === "working") { s.notified = undefined; s.workSince ??= Date.now(); return; }
     if (!this.notifier || !this.store || (status !== "done" && status !== "waiting" && status !== "error") || s.notified === status) return;
     s.notified = status;
+    const since = s.workSince;
+    if (status !== "waiting") s.workSince = undefined;
     const set = await this.store.loadSettings();
     if (status === "done" && set.notifyDone === false) return;
     if (status === "waiting" && set.notifyWait === false) return;
     const name = KNOWN_AGENTS.find((k) => k.id === s.agent)?.name ?? (await this.store.load()).customAgents.find((c) => c.id === s.agent)?.name ?? s.agent;
     if (status === "waiting") this.onWaiting?.([...this.map.values()].filter((x) => x.status === "waiting").length || 1, s.title || name);
-    await this.notifier.broadcast(messageFor(status as "done" | "waiting" | "error", name, s.folder)).catch(() => 0);
+    const base = this.linkBase?.();
+    this.gather.push(noteFor(status as "done" | "waiting" | "error", {
+      title: s.title, agent: name, folder: s.folder, waiting: s.asked.size || 1,
+      ms: status === "done" && since ? Date.now() - since : undefined,
+      url: base ? `${base}/#pane=${encodeURIComponent(s.paneId)}` : undefined,
+      summary: set.notifySummary === true ? lastSaid(s.log) : undefined,   // 대화 내용이라 켠 사람만
+    }));
   }
 
   /** 디스크 저장은 0.5초에 한 번만 (글이 흘러올 때마다 쓰지 않게) */
@@ -538,6 +565,7 @@ export class Sessions {
   }
 
   async closeAll() {
+    this.gather.close();
     const all = [...this.map.values()];
     for (const s of all) { clearTimeout(s.saveTimer); s.saveTimer = undefined; }
     await Promise.all(all.map((s) => this.save(s)));   // 끄기 전에 마지막 기록까지 저장

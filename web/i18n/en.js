@@ -354,7 +354,6 @@ DureI18n.add("en", {
   "항상": "Always",
   "다른 프로그램을 쓸 때도 알리기": "Notify me even while I'm using other apps",
   "메신저로도 받기": "Also get them by messenger",
-  "브라우저를 닫아도 서버가 보내요. 보내는 건 \"빵집 폴더의 Codex가 일을 끝냈어요\" 같은 사실뿐이에요.": "The server sends them even if you close the browser. All it sends is a fact like \"Codex in the bakery folder finished the work.\"",
   "닫기": "Close",
   "두레 홈": "Dure home",
   "프로젝트, 대화, 폴더 찾기": "Search projects, chats, folders",
@@ -438,5 +437,9 @@ DureI18n.add("en", {"이 컴퓨터의 안전한 저장소에 저장돼 있어요
   "확인이 필요할 때 잠금 화면에 알려 드릴까요?": "Get a lock-screen notification when something needs your OK?",
   "알림 켜기": "Turn on notifications",
   "휴대폰": "Phone",
-  "두레 짝짓기": "Dure pairing"
+  "두레 짝짓기": "Dure pairing",
+  "브라우저를 닫아도 서버가 보내요. 대화 이름 · 폴더 이름 · 에이전트 같은 사실만 보내고, 대화 내용은 보내지 않아요. 휴대폰 연결을 켜 두면 \"두레에서 열기\" 단추가 붙어요.": "The server sends them even if you close the browser. It sends only facts like the chat name, folder name and agent, never the conversation. With phone connection on, an \"Open in Dure\" button is added.",
+  "에이전트 말 한 줄도 같이 보내기": "Also send one line from the agent",
+  "켜면 에이전트가 마지막에 한 말의 첫 줄(80자)이 메신저에 남아요. 대화 내용이라 기본은 꺼져 있어요.": "When on, the first line (80 characters) of the agent's last message is kept in the messenger. It's conversation content, so it's off by default.",
+  "\"두레에서 열기\" 단추를 쓰려면 앱 설정 → 플랫폼 → Web 사이트 도메인에 휴대폰 연결 주소(https://….ts.net)를 등록해요.": "To use the \"Open in Dure\" button, register your phone connection address (https://….ts.net) under App settings → Platform → Web site domain.",
 });

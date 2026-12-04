@@ -1,0 +1,145 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>메신저 알림 시안</title>
+<style>
+/* ---------- 노을 유리 보고서 틀 v1 ---------- */
+:root{
+  --ink:#3e3753; --muted:#6f6a85; --rule:rgba(83,81,108,.16);
+  --ground:#ecebf6; --code:rgba(255,255,255,.55);
+  --violet:#6f5bc4; --rose:#c97984; --lav:#a789f7; --peach:#fdba7f; --pink:#fea1c0; --peri:#9398c4;
+  --ease:cubic-bezier(.44,0,.63,1);
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;
+  background-color:var(--ground);
+  background-image:
+    radial-gradient(rgba(255,255,255,.35) 1.5px,transparent 0),
+    radial-gradient(ellipse at 85% -10%,rgba(253,186,127,.55),transparent 45%),
+    radial-gradient(ellipse at 10% 110%,rgba(167,137,247,.45),transparent 50%),
+    radial-gradient(ellipse at 100% 100%,rgba(201,121,132,.35),transparent 45%);
+  background-size:32px 32px,auto,auto,auto; background-attachment:fixed}
+main{max-width:940px;margin:0 auto;padding:48px 16px 96px;display:grid;gap:24px}
+h1{font-size:30px;line-height:1.3;margin:0;font-weight:600}
+h2{font-size:19px;line-height:1.4;margin:0 0 12px;font-weight:600}
+h3{font-size:15px;margin:18px 0 6px;font-weight:600}
+p{margin:0} p+p{margin-top:8px}
+a{color:var(--violet);text-underline-offset:3px}
+.sub{color:var(--muted)}
+code{font:13px ui-monospace,Menlo,monospace;background:var(--code);padding:.1em .4em;border-radius:6px}
+.glass{position:relative;border-radius:28px;padding:26px;
+  background:rgba(255,255,255,.42);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 -10px 18px -14px rgba(255,255,255,.7),inset 0 0 0 1px rgba(255,255,255,.35),
+    0 1px 2px rgba(62,55,83,.06),0 12px 32px -8px rgba(62,55,83,.16)}
+@media (prefers-reduced-transparency:reduce){.glass{background:#f6f5fb;-webkit-backdrop-filter:none;backdrop-filter:none}}
+ul,ol{margin:6px 0 0;padding-left:1.2em} li+li{margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;color:var(--muted);font-weight:400;padding:6px 10px 6px 0}
+td{border-top:1px solid var(--rule);padding:10px 10px 10px 0;vertical-align:top}
+.num{font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:0 10px;border-radius:10px;line-height:22px;white-space:nowrap}
+.tag.ok{background:rgba(147,152,196,.28);color:#3e3e6e}
+.tag.warn{background:#fbdcc6;color:#7a3512}
+.tag.bad{background:#f7d9df;color:#8a2c3e}
+.tag.info{background:rgba(167,137,247,.22);color:#4b3a9a}
+pre{background:var(--code);border-radius:16px;padding:16px;white-space:pre-wrap;font:13px/1.6 ui-monospace,Menlo,monospace;margin:10px 0 0;max-height:420px;overflow:auto}
+.cp{font:600 13px/1 inherit;color:var(--ink);border:0;border-radius:15px;padding:9px 16px;margin-top:10px;cursor:pointer;
+  background:rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 4px 12px -4px rgba(62,55,83,.25);transition:transform .4s var(--ease)}
+.cp:hover{transform:scale(1.04)}
+.stage{border-radius:28px;padding:22px;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse at 80% 0%,#fdba7f,transparent 50%),radial-gradient(ellipse at 0% 100%,#a789f7,transparent 55%),radial-gradient(ellipse at 100% 100%,#c97984,transparent 50%),#d3d2e9}
+img{max-width:100%;height:auto;border-radius:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ---------- 시안 전용 ---------- */
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl button{font:600 13px/1 inherit;color:var(--ink);border:0;border-radius:15px;padding:9px 14px;cursor:pointer;background:rgba(255,255,255,.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+.ctl button[aria-pressed=true]{background:var(--violet);color:#fff}
+.ctl label{display:flex;gap:6px;align-items:center;font-size:14px;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px}
+@media (max-width:480px){.grid{grid-template-columns:1fr}}
+.app{border-radius:18px;overflow:hidden;box-shadow:0 10px 28px -10px rgba(62,55,83,.35)}
+.app>.bar{font:600 12px/1 inherit;padding:10px 14px;letter-spacing:.02em}
+.app>.body{padding:14px}
+.who{display:flex;gap:10px;align-items:flex-start}
+.av{flex:none;width:36px;height:36px;border-radius:10px;background:url(../../web/logo.png) center/cover,#fff}
+.nm{font-weight:700;font-size:14px}.nm small{font-weight:400;opacity:.6;margin-left:6px;font-size:12px}
+/* 슬랙 비슷한 */
+.slack{background:#fff;color:#1d1c1d}.slack .bar{background:#f4ede4;color:#5b4a3a}
+.slack h4{margin:4px 0 6px;font-size:17px}
+.slack .fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:14px;margin:8px 0}
+.slack .fields b{display:block;font-size:13px}
+.slack .btn{display:inline-block;border:1px solid #ccc;border-radius:6px;padding:5px 12px;font:600 13px/1.4 inherit;margin-top:6px}
+.slack .ctx{color:#616061;font-size:12px;margin-top:8px}
+/* 디스코드 비슷한 */
+.discord{background:#313338;color:#dbdee1}.discord .bar{background:#2b2d31;color:#949ba4}
+.discord .embed{margin-top:6px;background:#2b2d31;border-radius:4px;border-left:4px solid var(--c);padding:10px 14px;font-size:14px;max-width:440px}
+.discord .embed h4{margin:0 0 4px;color:#fff;font-size:15px}
+.discord .fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:8px}
+.discord .fields b{display:block;color:#fff;font-size:13px}
+.discord .foot{font-size:12px;color:#949ba4;margin-top:8px}
+.discord .ln{color:#00a8fc}
+/* 텔레그램 비슷한 */
+.telegram{background:#cfe0c3;color:#000}.telegram .bar{background:#517da2;color:#fff}
+.telegram .bub{background:#fff;border-radius:14px 14px 14px 4px;padding:9px 12px;font-size:14px;max-width:320px;box-shadow:0 1px 1px rgba(0,0,0,.12)}
+.telegram .kb{display:flex;gap:4px;margin-top:4px;max-width:320px}
+.telegram .kb span{flex:1;text-align:center;background:rgba(80,110,90,.35);color:#fff;border-radius:8px;padding:7px;font-size:13px;font-weight:600}
+/* 카카오톡 비슷한 */
+.kakao{background:#bacee0;color:#000}.kakao .bar{background:#a9bdce;color:#333}
+.kakao .card{background:#fff;border-radius:4px 14px 14px 14px;overflow:hidden;max-width:260px;font-size:14px}
+.kakao .card .tx{padding:12px 14px;white-space:pre-line}
+.kakao .card .kb{border-top:1px solid #eee;text-align:center;padding:10px;font-weight:600;font-size:13px}
+.note{font-size:13px;color:var(--muted);margin-top:8px}
+.off{display:none}
+/* ---------- 틀 끝 ---------- */
+</style>
+</head><body><main>
+<header class="glass"><h1>메신저 알림 시안 (16.8)</h1><p class="sub">네 메신저 모두 같은 내용(제목 · 한 줄 · 항목 · 단추), 모양만 다르게. 대화 내용 · 명령 전문 · 파일 내용은 보내지 않아요. 메신저 화면은 비슷하게 그린 그림이에요.</p></header>
+<section class="glass">
+  <div class="ctl" role="group" aria-label="알림 종류">
+    <button data-k="waiting" aria-pressed="true">확인 필요</button><button data-k="done" aria-pressed="false">끝남</button><button data-k="error" aria-pressed="false">문제</button><button data-k="merged" aria-pressed="false">1분 안 여러 개 (합침)</button>
+  </div>
+  <div class="ctl" style="margin-top:10px">
+    <label><input type="checkbox" id="phone" checked> 휴대폰 연결이 켜져 있음 (단추가 생겨요)</label>
+    <label><input type="checkbox" id="sum"> 한 줄 요약 같이 보내기 (기본 꺼짐)</label>
+  </div>
+</section>
+<div class="grid" id="out"></div>
+<section class="glass"><h2>정해 주실 것</h2><ol>
+<li><b>"두레에서 열기" 단추</b>: 휴대폰 연결이 켜져 있을 때만 붙이고, 내 Tailscale 주소(<code>https://내맥.….ts.net</code>)로 열어요. 꺼져 있으면 단추 없이 보내요. (추천) 다만 이 주소가 슬랙 · 디스코드 · 텔레그램 · 카카오에 글자로 남아요. 내 Tailscale 안에서만 열리지만, 맥 이름과 tailnet 이름이 보여요.</li>
+<li><b>텔레그램 허용 · 거부 단추</b>: 이번에는 넣지 않고 휴대폰 연결로 허용하게 할까요? (추천) 넣으면 텔레그램 봇이 계속 메시지를 받아 와야 해서, 휴대폰 입구와 따로 보안 설계가 하나 더 필요해요.</li>
+<li><b>한 줄 요약</b>: 켜면 에이전트가 마지막에 한 말의 첫 줄(80자)을 같이 보내요. 이건 대화 내용이라 기본 꺼짐, 설정 → 알림에서만 켜요. (추천: 꺼짐 기본으로 넣기)</li>
+<li><b>합치기</b>: 같은 종류가 1분 안에 또 오면 처음 것만 바로 보내고, 나머지는 1분 뒤 한 번에 묶어 보내요.</li>
+</ol>
+<p class="note">카카오톡은 기본 템플릿이라 글자 200자 + 단추 하나만 돼요. 단추 주소의 도메인은 카카오 개발자 앱의 "웹 도메인"에 등록해야 열려요(설정 안내에 한 줄 추가).</p></section>
+</main>
+<script>
+const D = {
+  waiting: { color:"#fdba7f", emoji:"🟠", title:"확인이 필요해요", line:"Claude Code가 내 확인을 기다려요.", items:[["대화","사진 폴더 정리"],["폴더","빵집"],["기다리는 확인","2개"],["에이전트","Claude Code"]], sum:"dist 폴더를 지워도 될지 물어보고 있어요." },
+  done:    { color:"#3ba55d", emoji:"🟢", title:"일을 끝냈어요", line:"Claude Code가 일을 끝냈어요.", items:[["대화","사진 폴더 정리"],["폴더","빵집"],["걸린 시간","12분"],["에이전트","Claude Code"]], sum:"사진 248장을 날짜별 폴더 31개로 나눠 담았어요." },
+  error:   { color:"#e5484d", emoji:"🔴", title:"문제가 생겼어요", line:"자세한 내용은 두레에서 확인해 주세요.", items:[["대화","사진 폴더 정리"],["폴더","빵집"],["에이전트","Claude Code"]], sum:"" },
+  merged:  { color:"#3ba55d", emoji:"🟢", title:"대화 3개가 일을 끝냈어요", line:"1분 안에 끝난 것을 모았어요.", items:[["대화","사진 폴더 정리 · 메뉴판 고치기 · 주문 정리"],["폴더","빵집 · 빵집 · 장부"]], sum:"" },
+};
+const BTN = "두레에서 열기", TIME = "오후 3:12";
+let k = "waiting";
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;" })[c]);
+function render() {
+  const d = D[k], btn = document.getElementById("phone").checked, sum = document.getElementById("sum").checked && d.sum;
+  const fields = d.items.map(([a,b]) => `<div><b>${a}</b>${esc(b)}</div>`).join("");
+  const plain = d.items.map(([a,b]) => `${a}: ${b}`).join("\n");
+  document.getElementById("out").innerHTML = `
+  <div class="app slack"><div class="bar">슬랙 · Block Kit</div><div class="body"><div class="who"><div class="av"></div><div style="flex:1">
+    <div class="nm">두레<small>앱 ${TIME}</small></div><h4>${d.emoji} ${d.title}</h4><div>${d.line}</div>
+    ${sum ? `<div style="margin-top:6px">요약: ${esc(d.sum)}</div>` : ""}<div class="fields">${fields}</div>
+    ${btn ? `<span class="btn">${BTN}</span>` : ""}<div class="ctx">두레 · 내 맥</div></div></div></div></div>
+  <div class="app discord"><div class="bar">디스코드 · Embed</div><div class="body"><div class="who"><div class="av"></div><div style="flex:1">
+    <div class="nm" style="color:#fff">두레<small>오늘 ${TIME}</small></div>
+    <div class="embed" style="--c:${d.color}"><h4>${d.title}</h4><div>${d.line}</div>${sum ? `<div style="margin-top:6px">요약: ${esc(d.sum)}</div>` : ""}
+    <div class="fields">${fields}</div>${btn ? `<div style="margin-top:8px"><span class="ln">${BTN} →</span></div>` : ""}<div class="foot">두레 · 내 맥</div></div></div></div></div></div>
+  <div class="app telegram"><div class="bar">텔레그램 · HTML + 단추</div><div class="body">
+    <div class="bub"><b>${d.emoji} ${d.title}</b><br>${d.line}${sum ? `<br><i>요약: ${esc(d.sum)}</i>` : ""}<br><br>${d.items.map(([a,b]) => `<b>${a}</b> ${esc(b)}`).join("<br>")}<div style="text-align:right;font-size:11px;color:#8a8;margin-top:2px">${TIME.slice(3)}</div></div>
+    ${btn ? `<div class="kb"><span>${BTN}</span></div>` : ""}</div></div>
+  <div class="app kakao"><div class="bar">카카오톡 · 나와의 채팅</div><div class="body">
+    <div class="card"><div class="tx"><b>[두레] ${d.title}</b>\n${d.line}${sum ? "\n요약: " + esc(d.sum) : ""}\n\n${esc(plain)}</div>${btn ? `<div class="kb">${BTN}</div>` : ""}</div></div></div>`;
+}
+document.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => { k = b.dataset.k; document.querySelectorAll("[data-k]").forEach((x) => x.setAttribute("aria-pressed", x === b)); render(); });
+document.getElementById("phone").onchange = render; document.getElementById("sum").onchange = render;
+render();
+</script>
+</body></html>

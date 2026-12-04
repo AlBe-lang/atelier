@@ -6,14 +6,16 @@ import { execFileSync } from "node:child_process";
 
 const here = import.meta.dirname;
 const pkg = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
+const nls = JSON.parse(readFileSync(join(here, "package.nls.json"), "utf8"));
+const loc = (v) => String(v).replace(/^%(\w+)%$/, (m, k) => nls[k] ?? m);   // 마켓 설명은 기본(영어) 글
 const x = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const out = join(here, `${pkg.name}-${pkg.version}.vsix`);
 const work = mkdtempSync(join(tmpdir(), "dure-vsix-"));
 try {
   const ext = join(work, "extension");
   mkdirSync(join(ext, "media"), { recursive: true });
-  for (const f of ["package.json", "extension.js"]) cpSync(join(here, f), join(ext, f));
-  for (const f of ["panel.js", "panel.css", "activity.png", "icon.png"]) cpSync(join(here, "media", f), join(ext, "media", f));
+  for (const f of ["package.json", "extension.js", "package.nls.json", "package.nls.ko.json", "package.nls.ja.json", "package.nls.zh-cn.json", "package.nls.zh-tw.json"]) cpSync(join(here, f), join(ext, f));
+  for (const f of ["i18n.js", "panel.js", "panel.css", "activity.png", "icon.png"]) cpSync(join(here, "media", f), join(ext, "media", f));
   cpSync(join(here, "..", "LICENSE"), join(ext, "LICENSE.txt"));
   writeFileSync(join(work, "[Content_Types].xml"), `<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".css" ContentType="text/css"/><Default Extension=".png" ContentType="image/png"/><Default Extension=".txt" ContentType="text/plain"/><Default Extension=".vsixmanifest" ContentType="text/xml"/></Types>`);
@@ -22,7 +24,7 @@ try {
   <Metadata>
     <Identity Language="en-US" Id="${x(pkg.name)}" Version="${x(pkg.version)}" Publisher="${x(pkg.publisher)}"/>
     <DisplayName>${x(pkg.displayName)}</DisplayName>
-    <Description xml:space="preserve">${x(pkg.description)}</Description>
+    <Description xml:space="preserve">${x(loc(pkg.description))}</Description>
     <Categories>${x(pkg.categories.join(","))}</Categories>
     <GalleryFlags>Public</GalleryFlags>
     <Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="${x(pkg.engines.vscode)}"/><Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui"/></Properties>

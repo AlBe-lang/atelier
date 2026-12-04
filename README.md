@@ -96,7 +96,7 @@
 **설치와 실행**
 
 ```sh
-git clone https://github.com/AlBe-lang/atelier.git dure
+git clone https://github.com/AlBe-lang/dure.git dure
 cd dure
 npm install
 ./run.sh

@@ -89,7 +89,7 @@ export const T = {
     t99: "Ready to <em>work together?</em>",
     t100: "Install once, open once. Pick one task to hand off today.",
     t101: "Download for macOS<small>v0.1.0 · Free</small>",
-    t102: "<a href=\"https://github.com/AlBe-lang/atelier\" rel=\"noopener\" target=\"_blank\">GitHub</a> · MIT License · <a href=\"#\">Report a security issue</a>",
+    t102: "<a href=\"https://github.com/AlBe-lang/dure\" rel=\"noopener\" target=\"_blank\">GitHub</a> · MIT License · <a href=\"#\">Report a security issue</a>",
   }),
 
   ja: pack("ja", {
@@ -159,7 +159,7 @@ export const T = {
     t99: "いっしょに働く<em>準備はできましたか？</em>",
     t100: "インストール1回、起動1回。今日任せる仕事をひとつ選んでみましょう。",
     t101: "macOS 版をダウンロード<small>v0.1.0 · 無料</small>",
-    t102: "<a href=\"https://github.com/AlBe-lang/atelier\" rel=\"noopener\" target=\"_blank\">GitHub</a> · MIT ライセンス · <a href=\"#\">セキュリティ問題の報告</a>",
+    t102: "<a href=\"https://github.com/AlBe-lang/dure\" rel=\"noopener\" target=\"_blank\">GitHub</a> · MIT ライセンス · <a href=\"#\">セキュリティ問題の報告</a>",
   }),
 
   zh: pack("zh", {
@@ -229,7 +229,7 @@ export const T = {
     t99: "准备好<em>一起工作了吗？</em>",
     t100: "安装一次，打开一次。今天就挑一件事交给它吧。",
     t101: "下载 macOS 版<small>v0.1.0 · 免费</small>",
-    t102: "<a href=\"https://github.com/AlBe-lang/atelier\" rel=\"noopener\" target=\"_blank\">GitHub</a> · MIT 许可证 · <a href=\"#\">报告安全问题</a>",
+    t102: "<a href=\"https://github.com/AlBe-lang/dure\" rel=\"noopener\" target=\"_blank\">GitHub</a> · MIT 许可证 · <a href=\"#\">报告安全问题</a>",
   }),
 };
 

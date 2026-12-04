@@ -268,7 +268,7 @@ Kimi CLI·직접 추가한 에이전트가 `AGENTS.md`를 읽는지는 확인 �
 - **원칙 1(127.0.0.1 전용)과 부딪힘** → 연결을 켠 동안만 개인 네트워크 주소에 열고, 기기 토큰 · 짝짓기 · 위험 카드 추가 확인 등 보안 설계를 DESIGN에서 먼저 정함
 - 휴대폰 앱이 구독 계정으로 각 회사에 직접 접속하는 방식은 하지 않음 (약관 · 실행 환경 문제)
 
-### 16.3 VS Code로 열기 · VS Code 확장 — **1차 완료 (12-02)**: server/editors.ts(code · cursor를 PATH에서, 맥은 /Applications 앱도 찾음, 셸 없이 실행, 홈 안 · 대화 폴더 안만 열기), GET /api/editors · POST /api/editors/open, 대화 ⋯ 메뉴 · 프로젝트 도구줄 · 바뀐 파일 이름 · 설정 → 화면 → 편집기(둘 이상일 때만), test/editors.test.ts 5개. 찾은 편집기가 없으면 보이지 않음. 2차(확장)는 시안 먼저. **2차 완료 (12-02)**: vscode-extension/(옆 패널: 목록 · 대화 · 바뀐 파일 열기 · 권한 허용 · 부탁하기 · 새 대화 · 두레 켜기(dure --no-open) · 아이콘 숫자 · 상태줄, vscode://albe-lang.dure/focus?pane=), 서버: 접속 파일 ~/.agentdesk/connect.json(600, 끄면 지움) · Authorization: Bearer · WebSocket 하위 프로토콜 dure.bearer.<표>, .vsix는 pack.mjs(로컬만, 공개 안 함). 실제 VS Code 1.148 · Antigravity IDE에서 연결 확인. 확장 화면은 아직 한국어만. 한국어가 아니면 기본 작업 폴더 ~/Dure (12-02 사용자 승인)
+### 16.3 VS Code로 열기 · VS Code 확장 — **1차 완료 (12-02)**: server/editors.ts(code · cursor를 PATH에서, 맥은 /Applications 앱도 찾음, 셸 없이 실행, 홈 안 · 대화 폴더 안만 열기), GET /api/editors · POST /api/editors/open, 대화 ⋯ 메뉴 · 프로젝트 도구줄 · 바뀐 파일 이름 · 설정 → 화면 → 편집기(둘 이상일 때만), test/editors.test.ts 5개. 찾은 편집기가 없으면 보이지 않음. 2차(확장)는 시안 먼저. **2차 완료 (12-02)**: vscode-extension/(옆 패널: 목록 · 대화 · 바뀐 파일 열기 · 권한 허용 · 부탁하기 · 새 대화 · 두레 켜기(dure --no-open) · 아이콘 숫자 · 상태줄, vscode://albe-lang.dure/focus?pane=), 서버: 접속 파일 ~/.agentdesk/connect.json(600, 끄면 지움) · Authorization: Bearer · WebSocket 하위 프로토콜 dure.bearer.<표>, .vsix는 pack.mjs(로컬만, 공개 안 함). 실제 VS Code 1.148 · Antigravity IDE에서 연결 확인. 확장 화면 4개 언어 **완료 (12-04, 보고서 47)**: media/i18n.js(패널 · 본체 같이), package.nls.*.json, VS Code 표시 언어를 따름(그 밖엔 English). 한국어가 아니면 기본 작업 폴더 ~/Dure (12-02 사용자 승인)
 - 1차: 대화 · 프로젝트 ⋯ 메뉴 "VS Code로 열기"(작업 폴더), 바뀐 파일 이름을 누르면 그 파일 열기. 설치된 편집기를 찾아 VS Code · Cursor 등 고르기
 - 2차: VS Code 확장 "두레": 옆 패널에서 대화 보기 · 부탁하기 · 권한 허용 (로컬 두레 서버에 연결)
 
@@ -288,7 +288,7 @@ Kimi CLI·직접 추가한 에이전트가 `AGENTS.md`를 읽는지는 확인 �
 ### 16.7 추천 순서
 1. 16.1 사용 안내 · 16.6 `두레` 명령 (작고 모두에게 이득) → 2. 16.4 앱 4개 언어 → 3. 16.5 윈도우판 → 4. 16.3 VS Code (1차 → 2차) → 5. 16.2 휴대폰 (보안 설계 먼저)
 
-### 16.8 메신저별 알림 모양
+### 16.8 메신저별 알림 모양 — **완료 (12-04, 시안 보고서 45 → 구현 46, test 126)**: server/notify.ts noteFor · slackBody · discordBody · telegramBody · kakaoTemplate · Gather(1분 합치기), 단추는 휴대폰 연결이 켜져 있을 때만(#pane= 바로 가기), 요약은 settings.notifySummary(기본 꺼짐), 텔레그램 허용 · 거부 단추는 넣지 않음. 진짜 메신저로 보내기는 미확인
 - 세 가지 알림(확인 필요 · 끝남 · 문제)은 제목 · 한 줄 · 항목 · 단추가 네 메신저 모두 같고 모양만 다름. 대화 내용 · 명령 전문 · 파일 내용은 보내지 않음
 - Slack: Incoming Webhook + Block Kit(header · section fields · actions 링크 단추 · context)
 - Discord: Webhook + Embed(색 막대: 확인 필요 복숭아 · 끝남 초록 · 문제 빨강, fields, footer)
